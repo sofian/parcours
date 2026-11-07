@@ -103,3 +103,13 @@ def test_render_citations_uses_the_event_title_when_there_is_no_container():
     record["type"] = "paper-conference"
     record["event-title"] = "Widget Conference Proceedings"
     assert "Widget Conference Proceedings" in render_citations([record], resolve_style("apa"))[0]
+
+
+def test_render_citations_adds_no_period_after_a_title_ending_in_one():
+    record = {
+        "id": "doe2024tidal", "type": "book", "title": "Tidal Map.",
+        "author": [{"given": "Jane", "family": "Doe"}],
+        "issued": {"date-parts": [[2024]]}, "publisher": "Glass Press",
+    }
+    rendered = render_citations([record], resolve_style("apa"))[0]
+    assert rendered == "Doe, J. (2024). *Tidal Map.* Glass Press."

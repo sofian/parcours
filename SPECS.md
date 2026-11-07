@@ -1822,7 +1822,9 @@ A fallback skips a value already printed earlier in the same template,
 so `"**{venue|event}**[[, *{title|event}*]]"` names a festival with no
 venue and no title once (`**Fest**`), and drops the optional segment
 when nothing new is left for it. A placeholder with no fallbacks is
-always printed, even if it repeats.
+always printed, even if it repeats. A template's literal period after a
+value that already ends with `.`, `?` or `!` is dropped
+(`"**{title}**."` with a title ending in a period prints one period).
 A compound template also trims separators left dangling at either end by
 a blank field (`"{funder} — {role}"` with no role renders `FRQSC`, not
 `FRQSC — `).
@@ -1990,6 +1992,13 @@ skills-text:                               # expertise / other
   exact formatter mechanism for this (a built-in option vs. a small
   custom formatter) gets confirmed against the real installed package
   during implementation, not assumed here.
+- **No doubled periods:** citeproc-py doesn't merge punctuation the way
+  citeproc-js does, so a title that ends with its own period
+  ("for the sleepers in that quiet earth.") came out followed by the
+  style's period ("earth.."). Rendered citations and view templates both
+  go through `core/punctuation.py`'s `collapse_doubled_periods`, which
+  drops a period right after `.`, `?` or `!` (bold/italic markers or a
+  closing quote may sit between) and leaves ellipses alone.
 - **Known upstream limitation (citeproc-py 0.11.1, not a bug here):**
   the bundled Chicago and MLA styles set `initialize-with=". "` at the
   top-level `<style>` element but then try to turn it back off for most

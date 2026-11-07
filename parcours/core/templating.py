@@ -5,6 +5,8 @@ plain dicts — no file I/O, no category/schema knowledge."""
 
 import re
 
+from .punctuation import collapse_doubled_periods
+
 _PLACEHOLDER = re.compile(r"\{(\w+(?:\|\w+)*)\}")
 _OPTIONAL = re.compile(r"\[\[(.*?)\]\]")
 
@@ -114,4 +116,4 @@ def resolve_template(template, row: dict, language: str):
     template = "".join(out)
     # A blank field leaves its literal separator dangling ("Online, " from
     # "{city}, {country}" for an online event) — trim those at the ends.
-    return template.strip(" ,;:–—")
+    return collapse_doubled_periods(template.strip(" ,;:–—"))

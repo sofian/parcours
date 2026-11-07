@@ -10,6 +10,8 @@ from pathlib import Path
 from citeproc import Citation, CitationItem, CitationStylesBibliography, CitationStylesStyle
 from citeproc.source.json import CiteProcJSON
 
+from .punctuation import collapse_doubled_periods
+
 _BUNDLED_STYLES = {
     "apa": "apa.csl",
     "chicago-author-date": "chicago-author-date.csl",
@@ -114,4 +116,4 @@ def render_citations(records: list[dict], style_path: Path, language: str | None
         bibliography.register(citation)
         bibliography.cite(citation, lambda undefined_keys: None)
 
-    return [str(item) for item in bibliography.bibliography()]
+    return [collapse_doubled_periods(str(item)) for item in bibliography.bibliography()]

@@ -144,3 +144,8 @@ def test_an_optional_segment_left_with_nothing_new_is_dropped():
 
 def test_the_same_field_named_twice_without_fallbacks_is_repeated():
     assert resolve_template("{title} / {title}", {"title": "A"}, "en") == "A / A"
+
+
+def test_a_title_ending_in_a_period_gets_no_second_one():
+    row = {"title": "Tidal Map.", "description": "Installation."}
+    assert resolve_template("**{title}**.[[ {description}]]", row, "en") == "**Tidal Map.** Installation."
