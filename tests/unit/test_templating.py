@@ -123,3 +123,24 @@ def test_a_label_alone_does_not_keep_an_optional_segment():
 def test_a_label_shows_when_its_optional_segment_is_filled():
     row = {"label_advisor": "Direction :", "advisor": "Jane"}
     assert resolve_template("x[[ {label_advisor} {advisor}.]]", row, "fr") == "x Direction : Jane."
+
+
+_PLACE = "**{venue|event}**[[, *{title|event}*]]."
+
+
+def test_a_fallback_skips_a_value_already_shown_in_the_template():
+    # An untitled festival appearance with no venue: name the festival once.
+    assert resolve_template(_PLACE, {"event": "Fest", "venue": "", "title": ""}, "en") == "**Fest**."
+
+
+def test_a_fallback_still_fills_in_when_its_value_is_new():
+    row = {"event": "Fest", "venue": "Hall", "title": ""}
+    assert resolve_template(_PLACE, row, "en") == "**Hall**, *Fest*."
+
+
+def test_an_optional_segment_left_with_nothing_new_is_dropped():
+    assert resolve_template(_PLACE, {"event": "", "venue": "Hall", "title": ""}, "en") == "**Hall**."
+
+
+def test_the_same_field_named_twice_without_fallbacks_is_repeated():
+    assert resolve_template("{title} / {title}", {"title": "A"}, "en") == "A / A"

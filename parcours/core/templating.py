@@ -51,7 +51,8 @@ def resolve_template(template, row: dict, language: str):
     string mixing `{field}`s and literal text (always stringified), or a
     list of any of the above (each resolved independently, blank/falsy
     results dropped — used for `highlights`). A placeholder may list
-    fallbacks, `{title|event}`, taking the first non-blank one. A
+    fallbacks, `{title|event}`, taking the first non-blank one not
+    already printed earlier in the same template. A
     `[[...]]` segment, literal text included, is dropped when every field
     inside it is blank, e.g. `{title}[[. Curator: {curator}]].` A `label_*`
     field is translated text and never counts as content there."""
@@ -69,21 +70,48 @@ def resolve_template(template, row: dict, language: str):
     if bare_match:
         return _resolve_alternatives(row, bare_match.group(1), language)
 
-    def _substitute(match):
-        value = _resolve_alternatives(row, match.group(1), language)
-        return str(value) if value else ""
+    # Left to right, so a fallback can skip a value an earlier placeholder
+    # already printed: `**{venue|event}**, *{title|event}*` names an
+    # untitled, venue-less festival once, not twice.
+    shown: list = []
 
-    def _keep_if_filled(match):
-        segment = match.group(1)
-        filled = any(
-            _resolve_alternatives(row, spec, language)
-            for spec in _PLACEHOLDER.findall(segment)
-            if not spec.startswith("label_")
-        )
-        return segment if filled else ""
+    def _value(spec: str):
+        fields = spec.split("|")
+        for field_name in fields:
+            value = resolve_field(row, field_name, language)
+            if value and (len(fields) == 1 or value not in shown):
+                return value
+        return None
 
-    template = _OPTIONAL.sub(_keep_if_filled, template)
+    def _fill(segment: str) -> tuple[str, bool]:
+        """Substitutes a stretch of template; also says whether any
+        non-label field in it had a value."""
+        filled = False
 
+        def _substitute(match):
+            nonlocal filled
+            value = _value(match.group(1))
+            if not value:
+                return ""
+            shown.append(value)
+            filled = filled or not match.group(1).startswith("label_")
+            return str(value)
+
+        return _PLACEHOLDER.sub(_substitute, segment), filled
+
+    pieces = _OPTIONAL.split(template)  # literal, optional, literal, ...
+    out = []
+    for index, piece in enumerate(pieces):
+        if index % 2 == 0:
+            out.append(_fill(piece)[0])
+            continue
+        before = len(shown)
+        text, filled = _fill(piece)
+        if filled:
+            out.append(text)
+        else:
+            del shown[before:]
+    template = "".join(out)
     # A blank field leaves its literal separator dangling ("Online, " from
     # "{city}, {country}" for an online event) — trim those at the ends.
-    return _PLACEHOLDER.sub(_substitute, template).strip(" ,;:–—")
+    return template.strip(" ,;:–—")

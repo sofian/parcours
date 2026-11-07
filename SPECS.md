@@ -1818,6 +1818,11 @@ same as `highlights`' own list-of-separately-resolved-strings shape.
 A placeholder can list fallbacks separated by `|` — `"{title|event|venue}"`
 resolves to the first non-blank one — so a view can still name an entry
 whose optional title is blank (a festival appearance listed by festival).
+A fallback skips a value already printed earlier in the same template,
+so `"**{venue|event}**[[, *{title|event}*]]"` names a festival with no
+venue and no title once (`**Fest**`), and drops the optional segment
+when nothing new is left for it. A placeholder with no fallbacks is
+always printed, even if it repeats.
 A compound template also trims separators left dangling at either end by
 a blank field (`"{funder} — {role}"` with no role renders `FRQSC`, not
 `FRQSC — `).
