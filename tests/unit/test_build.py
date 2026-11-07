@@ -821,7 +821,7 @@ fields:
   - {name: amount, type: number}
   - {name: co_investigators, type: person_list}
 """)
-    (repo / "entries" / "grants.csv").write_text("id,amount,co_investigators\ng1,1234567,\"Doe, Jane; Roe, Sam\"\ng2,,\n")
+    (repo / "entries" / "grants.csv").write_text("id,amount,co_investigators\ng1,1234567,\"Doe, Jane; Roe, Sam; MC Example\"\ng2,,\n")
     view = ViewSpec(
         name="grants", source="grants", entry_type="NormalEntry",
         fields={"name": "x[[ {amount_display}]][[ with {co_investigators_display}]]"},
@@ -834,7 +834,7 @@ fields:
 
     entries = build_rendercv_data(repo, profile)["cv"]["sections"]["Grants"]
 
-    assert entries == [{"name": "x 1,234,567 with Jane Doe, Sam Roe"}, {"name": "x"}]
+    assert entries == [{"name": "x 1,234,567 with Jane Doe, Sam Roe, MC Example"}, {"name": "x"}]
 
 
 def test_number_display_uses_the_french_thousands_separator():

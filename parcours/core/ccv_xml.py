@@ -148,7 +148,7 @@ def try_person_list(raw: str) -> str | None:
     if not raw or not raw.strip():
         return None
     try:
-        parse_person_list(raw)
+        parse_person_list(raw, single_names=False)
     except InvalidPersonListError:
         return None
     return raw

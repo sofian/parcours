@@ -23,9 +23,17 @@ def test_strips_whitespace_around_names_and_semicolons():
     ]
 
 
-def test_rejects_an_entry_with_no_comma():
+def test_an_entry_with_no_comma_is_a_one_name_person():
+    # Artists who go by a single name (a stage name, a mononym).
+    people = parse_person_list("Doe, Jane; MC Example")
+    assert people == [PersonName(last="Doe", first="Jane"), PersonName(last="MC Example", first="")]
+    assert [p.display for p in people] == ["Jane Doe", "MC Example"]
+
+
+def test_strict_parsing_still_rejects_an_entry_with_no_comma():
+    # The CCV importer can't tell "Jane Smith" from a one-name artist.
     with pytest.raises(InvalidPersonListError):
-        parse_person_list("Sofian Audry")
+        parse_person_list("Jane Smith", single_names=False)
 
 
 def test_rejects_an_empty_entry_between_semicolons():

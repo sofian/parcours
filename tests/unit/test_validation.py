@@ -80,7 +80,7 @@ def test_passes_a_valid_person_list():
 def test_flags_a_malformed_person_list():
     entry = {
         "id": "widget-1", "title_en": "A Widget", "status": "draft",
-        "start_date": "2024-09", "co_authors": "Rosalie Gagné",  # missing the comma
+        "start_date": "2024-09", "co_authors": "Gagné, Rosalie, D.",  # one comma too many
     }
     issues = validate_common(_schema(), entry, VOCAB)
     assert any(i.field == "co_authors" for i in issues)

@@ -251,7 +251,7 @@ def _add_display_fields(schema, row: dict, language: str) -> dict:
             displayed[field_spec.name] = text if text.endswith(_SENTENCE_ENDINGS) else f"{text}."
         if field_spec.type == "person_list":
             people = parse_person_list(value)
-            displayed[f"{field_spec.name}_display"] = ", ".join(f"{p.first} {p.last}" for p in people)
+            displayed[f"{field_spec.name}_display"] = ", ".join(p.display for p in people)
         elif field_spec.type == "number":
             displayed[f"{field_spec.name}_display"] = _format_number(value, language)
     return displayed

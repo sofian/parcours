@@ -218,7 +218,11 @@ build time: `2013-09`–`2013` is flagged, since `2013` renders as
 2013-01-01, even though the widest-span reading above would allow it.
 
 `person_list` fields always hold `"Last, First; Last, First"` —
-semicolon-separated people, each `Last, First` (`core/names.py`'s
+semicolon-separated people, each `Last, First`, or a single name with
+no comma for someone who goes by one name (a stage name such as
+`MC Dousey`; it is displayed as is). The cost: a full name typed
+without its comma (`Jane Smith`) passes as a one-name person, so lint
+can't catch it (`core/names.py`'s
 `parse_person_list`, mirroring `core/dates.py`'s pattern for `date`
 exactly: `parco lint` flags a malformed entry, but the wizard doesn't
 validate at entry time, same as dates). It exists so a future
@@ -494,7 +498,9 @@ reason (unsafe auto-format, not ambiguous choice).
 **`person_list` import fields — parse-as-validation-gate**: rather than
 a per-field reliability judgment call, the importer feeds every CCV
 string headed for a `person_list` field through `core/names.py`'s own
-`parse_person_list` unchanged: it parses cleanly → write it verbatim
+`parse_person_list` in strict mode (`single_names=False`, since a
+comma-less CCV value is far more likely an unsplit full name than a
+one-name artist): it parses cleanly → write it verbatim
 (no reformatting attempted); it raises `InvalidPersonListError` → leave
 the field blank and flag that row in the report for manual entry. This
 one mechanism correctly handles every case found in the real export
