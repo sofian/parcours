@@ -125,7 +125,7 @@ def _order_merged_rows(rows: list[dict], order_by: str) -> list[dict]:
     return rows
 
 
-def _add_citations(data_dir: Path, handler: PublicationsHandler, rows: list[dict], style_name: str, language: str) -> list[dict]:
+def add_citations(data_dir: Path, handler: PublicationsHandler, rows: list[dict], style_name: str, language: str) -> list[dict]:
     """Adds `zotero_citation` to each resolvable row. One record at a time,
     so a repeated citekey or a style's own sort can't misalign the output,
     and no style-level year suffix ("2025a") appears across a section."""
@@ -257,7 +257,7 @@ def _add_display_fields(schema, row: dict, language: str) -> dict:
     return displayed
 
 
-def _close_open_range(schema, view: ViewSpec, entry: dict) -> dict:
+def close_open_range(schema, view: ViewSpec, entry: dict) -> dict:
     """RenderCV shows a start date with no end as "–present", which only
     holds where the schema lets an end date be blank. Elsewhere the blank
     is an error lint reports, so a forced build shows the start date alone."""
@@ -292,6 +292,30 @@ def _entries_in_subsections(section: dict, view: ViewSpec, rows: list[dict], tra
     return entries
 
 
+def prepare_view_rows(schema, handler, rows: list[dict], translations, language: str) -> list[dict]:
+    """Category rows made ready for a view's templates: glossary values
+    translated, `<field>_display` and `label_*` fields added, and (for a
+    citekey-backed category) the matching `zotero_*` fields merged in."""
+    rows = [_resolve_glossary_fields(schema, row, translations, language) for row in rows]
+    rows = [_add_display_fields(schema, row, language) for row in rows]
+    labels = {
+        f"label_{entry.id}": translations.lookup("label", entry.id, language)
+        for entry in translations.all() if entry.category == "label"
+    }
+    rows = [{**row, **labels} for row in rows]
+    if isinstance(handler, PublicationsHandler):
+        rows = [_merge_zotero_fields(handler, row) for row in rows]
+    return rows
+
+
+def view_entries(view: ViewSpec, rows: list[dict], language: str) -> list[dict]:
+    """Prepared rows mapped through a view's fields (grouped for a
+    `group_by` view), without any profile section's subsections."""
+    if view.group_by:
+        return _group_entries(view, rows, language)
+    return [_map_row_to_entry(view, row, language) for row in rows]
+
+
 def _build_section_entries(
     data_dir: Path, schema, view: ViewSpec, section: dict, language: str, translations
 ) -> list[dict]:
@@ -319,16 +343,8 @@ def _build_section_entries(
             {**row, "_subsection_value": row.get(subsection_field) or defaults.get(subsection_field)}
             for row in rows
         ]
-    rows = [_resolve_glossary_fields(schema, row, translations, language) for row in rows]
-    rows = [_add_display_fields(schema, row, language) for row in rows]
-    labels = {
-        f"label_{entry.id}": translations.lookup("label", entry.id, language)
-        for entry in translations.all() if entry.category == "label"
-    }
-    rows = [{**row, **labels} for row in rows]
-
+    rows = prepare_view_rows(schema, handler, rows, translations, language)
     if isinstance(handler, PublicationsHandler):
-        rows = [_merge_zotero_fields(handler, row) for row in rows]
         if subsection_field:
             rows = [{**row, "_subsection_value": row.get(subsection_field)} for row in rows]
 
@@ -338,7 +354,7 @@ def _build_section_entries(
             rows = rows[:limit]
 
     if section.get("citation_style") and isinstance(handler, PublicationsHandler):
-        rows = _add_citations(data_dir, handler, rows, section["citation_style"], language)
+        rows = add_citations(data_dir, handler, rows, section["citation_style"], language)
 
     if view.group_by:
         return _group_entries(view, rows, language)
@@ -347,7 +363,7 @@ def _build_section_entries(
         entries = _entries_in_subsections(section, view, rows, translations, language)
     else:
         entries = [_map_row_to_entry(view, row, language) for row in rows]
-    return [_close_open_range(schema, view, entry) for entry in entries]
+    return [close_open_range(schema, view, entry) for entry in entries]
 
 
 # RenderCV's `locale` block is a discriminated union keyed on a spelled-out

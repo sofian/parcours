@@ -59,6 +59,7 @@ parco translation list
 parco query "SELECT status, count(*) FROM grants GROUP BY status"
 parco stats grants --by year
 parco list publications --format citation --style apa
+parco list exhibitions --format text      # one readable line per entry, through views.yaml
 ```
 
 `add`/`edit`/`delete`/`list` never hardcode a category list — `categories/*.yaml` in your data repo defines what exists, and every one of these commands shows you the available categories if you omit one or type it wrong. `add`/`edit` also accept `--field value` flags to pre-fill the wizard (e.g. `parco add grants --funder FRQSC`) without skipping it. `stats`' `--by year` special-case only applies to categories with a real local date field — the shipped `publications` schema keeps its dates in Zotero rather than a local column, so use a category like `grants` for that example.

@@ -398,3 +398,160 @@ def test_list_after_with_no_date_field_exits_cleanly(tmp_path, monkeypatch):
 
     assert result.exit_code == 2
     assert "date field" in result.stdout
+
+
+def _setup_text_repo(tmp_path):
+    (tmp_path / "parco.yaml").write_text("name: test-repo\n")
+    (tmp_path / "categories").mkdir()
+    (tmp_path / "categories" / "shows.yaml").write_text("""
+name: shows
+handler: generic
+fields:
+  - {name: id, generated: true}
+  - {name: title_en}
+  - {name: title_fr}
+  - {name: format}
+  - {name: country, glossary: country}
+  - {name: start_date, type: date}
+  - {name: end_date, type: date}
+""")
+    (tmp_path / "vocab.yaml").write_text("{}\n")
+    (tmp_path / "views.yaml").write_text("""
+shows:
+  source: shows
+  entry_type: NormalEntry
+  filter: {format: exhibition}
+  fields:
+    name: "{title}"
+    start_date: start_date
+    end_date: end_date
+    location: "{country}"
+performances:
+  source: shows
+  entry_type: NormalEntry
+  filter: {format: performance}
+  fields:
+    name: "Live: {title}"
+    date: start_date
+""")
+    (tmp_path / "entries").mkdir()
+    (tmp_path / "entries" / "translations.csv").write_text(
+        "id,category,en,fr\nGermany,country,Germany,Allemagne\n", encoding="utf-8",
+    )
+    (tmp_path / "entries" / "shows.csv").write_text(
+        "id,title_en,title_fr,format,country,start_date,end_date\n"
+        "abc123,Glow,Lueur,exhibition,Germany,2024-11-20,2024-11-22\n"
+        "def456,Pulse,,performance,,2023-05-03,\n",
+        encoding="utf-8",
+    )
+    return tmp_path
+
+
+def test_list_text_format_renders_rows_through_category_view(tmp_path, monkeypatch):
+    monkeypatch.chdir(_setup_text_repo(tmp_path))
+
+    result = runner.invoke(app, ["list", "shows", "--format", "text"])
+
+    assert result.exit_code == 0
+    assert "Glow, Germany, Nov 20–22, 2024." in result.stdout
+    # The default view formats every row; its filter only applies when picked with --view.
+    assert "Pulse, May 3, 2023–." in result.stdout
+    assert "id=" not in result.stdout
+
+
+def test_list_text_format_follows_language(tmp_path, monkeypatch):
+    monkeypatch.chdir(_setup_text_repo(tmp_path))
+
+    result = runner.invoke(app, ["list", "shows", "--format", "text", "--lang", "fr", "--search", "Glow"])
+
+    assert result.exit_code == 0
+    assert "Lueur, Allemagne, 20–22 nov. 2024." in result.stdout
+
+
+def test_list_text_format_defaults_to_repo_language(tmp_path, monkeypatch):
+    repo = _setup_text_repo(tmp_path)
+    (repo / "parco.yaml").write_text("name: test-repo\nlanguage: fr\n")
+    monkeypatch.chdir(repo)
+
+    result = runner.invoke(app, ["list", "shows", "--format", "text", "--search", "Glow"])
+
+    assert "Lueur, Allemagne" in result.stdout
+
+
+def test_list_view_option_picks_view_and_applies_its_filter(tmp_path, monkeypatch):
+    monkeypatch.chdir(_setup_text_repo(tmp_path))
+
+    result = runner.invoke(app, ["list", "shows", "--format", "text", "--view", "performances"])
+
+    assert result.exit_code == 0
+    assert "Live: Pulse, May 3, 2023." in result.stdout
+    assert "Glow" not in result.stdout
+
+
+def test_list_view_option_rejects_view_of_another_category(tmp_path, monkeypatch):
+    monkeypatch.chdir(_setup_text_repo(tmp_path))
+
+    result = runner.invoke(app, ["list", "shows", "--format", "text", "--view", "nope"])
+
+    assert result.exit_code == 2
+    assert "shows, performances" in result.stdout
+
+
+def test_list_markdown_format_prints_bullets(tmp_path, monkeypatch):
+    monkeypatch.chdir(_setup_text_repo(tmp_path))
+
+    result = runner.invoke(app, ["list", "shows", "--format", "markdown", "--search", "Glow"])
+
+    assert result.stdout.strip() == "- Glow, Germany, Nov 20–22, 2024."
+
+
+def test_list_text_format_without_view_falls_back_to_summary(tmp_path, monkeypatch):
+    repo = _setup_data_repo(tmp_path)
+    monkeypatch.chdir(repo)
+
+    result = runner.invoke(app, ["list", "widgets", "--format", "text"])
+
+    assert result.exit_code == 0
+    assert "id=abc123" in result.stdout
+    assert "No view in views.yaml reads 'widgets'" in result.output
+
+
+def test_list_view_option_requires_text_format(tmp_path, monkeypatch):
+    monkeypatch.chdir(_setup_text_repo(tmp_path))
+
+    result = runner.invoke(app, ["list", "shows", "--view", "performances"])
+
+    assert result.exit_code == 2
+    assert "--view" in result.stdout
+
+
+def _with_publications_view(repo):
+    (repo / "views.yaml").write_text("""
+publications:
+  source: publications
+  entry_type: NormalEntry
+  fields:
+    name: "{zotero_citation}"
+    date: "{zotero_date}"
+""")
+    return repo
+
+
+def test_list_text_format_prints_citations_without_markup(tmp_path, monkeypatch):
+    monkeypatch.chdir(_with_publications_view(_setup_publications_repo(tmp_path)))
+
+    result = runner.invoke(app, ["list", "publications", "--format", "text"])
+
+    assert result.exit_code == 0, result.stdout
+    assert "Journal of Widgets" in result.stdout
+    assert "*" not in result.stdout
+    assert "[citekey 'nonexistent-key' not found in citation export]" in result.stdout
+
+
+def test_list_markdown_format_keeps_citation_emphasis(tmp_path, monkeypatch):
+    monkeypatch.chdir(_with_publications_view(_setup_publications_repo(tmp_path)))
+
+    result = runner.invoke(app, ["list", "publications", "--format", "markdown", "--search", "doe2024"])
+
+    assert result.stdout.startswith("- ")
+    assert "*Journal of Widgets*" in result.stdout

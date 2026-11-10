@@ -2387,6 +2387,7 @@ parco delete <category> --search "<text>"  # confirm once; git history is the un
 parco list <category>                             # read-only: every row's summary line
 parco list <category> --order-by <field> [--desc] # read-only: sorted by any one field
 parco list <category> --format citation [--style apa|chicago-author-date|mla|<path.csl>]
+parco list <category> --format text|markdown [--view <view>] [--lang en|fr]
 parco list <category> [filtering options — see Filtering, above: --search/--filter/--after/--before]
 ```
 `list` is purely read-only — no wizard, no confirm, no write — and shares
@@ -2420,6 +2421,33 @@ doesn't resolve in Zotero prints a clear inline note in its place
 the listing — matches this codebase's general "never let one bad row
 stop the others" posture (e.g. `build`'s Zotero merge leaves fields
 blank rather than crashing).
+
+**`--format text`** prints each matched row as one readable line, to paste
+into an email or a form, e.g. `XPANSE, Abu Dhabi, United Arab Emirates,
+Nov 20–22, 2024.` It adds no per-category formatting of its own: rows go
+through the same `views.yaml` field mapping and row preparation as `build`
+(glossary translation, `<field>_display`, `label_*`, bilingual resolution,
+a required-but-blank end date closed to its start), so a category reads the
+way it does on the CV. The view is the one named after the category, else
+the first view whose `source` is the category; `--view` picks another one
+of that category's views and, since a picked view selects rows the way a
+profile section would, also applies its `filter` (the default view's
+`filter` is not applied, so `list exhibitions --format text` still shows
+every row, as the table does). With no view reading the category, `list`
+prints a notice and falls back to its summary lines. Each entry flattens to
+its naming fields in view order, then `location`, then a readable date
+range sharing what both ends have in common (`Nov 20–22, 2024`, `20–22 nov.
+2024`, `2022–2024`, an open range as `Sep 2020–`; English and French month
+names, ISO dates for any other language), as one sentence; then `summary`;
+then `highlights`, `;`-separated. A part a template already ends with a
+period is followed by a space instead of a comma, and a value already shown
+on the line is skipped. A citation-capable category prints its formatted
+citation instead (style from `--style`, else `parco.yaml`'s
+`citation_style`). Template and citation Markdown emphasis is stripped;
+**`--format markdown`** keeps it and prefixes each line with `- `.
+`--lang` defaults to `parco.yaml`'s optional `language` key, else `en`.
+`--view`/`--lang` with any other format exit with an error.
+
 Wizard behavior:
 - Walks the schema's fields in declared order; `generated` fields (`id`)
   are skipped entirely, assigned automatically (see IDs, under Data

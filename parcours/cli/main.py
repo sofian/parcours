@@ -41,6 +41,7 @@ from ..core.profiles import load_profile
 from ..core.repo import DataRepoNotFound, find_data_repo, load_repo_config
 from ..core.schema import CategorySchema, load_all_schemas
 from ..core.stats import UnknownStatsField, aggregate_counts
+from ..core.text_format import default_view_for, entry_lines
 from ..core.translations import (
     TranslationExists,
     TranslationNotFound,
@@ -50,6 +51,7 @@ from ..core.translations import (
     load_translations,
     translations_csv_path,
 )
+from ..core.views import load_views
 from ..core.vocab import VocabError, load_vocab
 from .wizard import (
     ask_field_by_name,
@@ -386,10 +388,19 @@ def list_command(
     filter_flags: list[str] = typer.Option(None, "--filter", help="field=value, repeatable"),
     after: str = typer.Option(None, "--after", help="Inclusive lower bound on the category's date field"),
     before: str = typer.Option(None, "--before", help="Inclusive upper bound on the category's date field"),
-    fmt: str = typer.Option("table", "--format", help="Output format: table or citation"),
+    fmt: str = typer.Option(
+        "table", "--format",
+        help="Output format: table, citation, text (readable lines via views.yaml) or markdown (text as bullets)",
+    ),
     style: str = typer.Option(None, "--style", help="Citation style: apa, chicago-author-date, mla, or a path to a .csl file"),
+    view_name: str = typer.Option(
+        None, "--view", help="views.yaml view for text/markdown (default: the one named after the category); applies its filter",
+    ),
+    language: str = typer.Option(
+        None, "--lang", help="Language for text/markdown (default: parco.yaml's language, else en)",
+    ),
 ):
-    """List entries in a category, optionally filtered/sorted, as summaries or citations."""
+    """List entries in a category, optionally filtered/sorted, as summaries, citations or readable text."""
     data_dir = _find_repo_or_exit()
 
     if category is None:
@@ -398,9 +409,14 @@ def list_command(
 
     schema = _load_schema_or_exit(data_dir, category)
 
-    if fmt not in ("table", "citation"):
-        typer.echo(f"Unknown format: '{fmt}' (expected table or citation)")
+    if fmt not in ("table", "citation", "text", "markdown"):
+        typer.echo(f"Unknown format: '{fmt}' (expected table, citation, text or markdown)")
         raise typer.Exit(code=2)
+    readable = fmt in ("text", "markdown")
+    if (view_name or language) and not readable:
+        typer.echo("--view and --lang need --format text or markdown")
+        raise typer.Exit(code=2)
+    view = _resolve_list_view(data_dir, category, view_name) if readable else None
 
     handler = None
     if fmt == "citation":
@@ -421,6 +437,9 @@ def list_command(
         raise typer.Exit(code=2)
 
     filters = _parse_filter_flags(schema, filter_flags or [])
+    if view_name:
+        # A view picked by name selects its rows too (`showcases` → format: showcase).
+        filters = {**view.filter, **(filters or {})} or None
     date_range = _resolve_date_range(schema, after, before)
 
     rows = query_category_rows(data_dir, category, filters=filters, date_range=date_range)
@@ -437,9 +456,47 @@ def list_command(
         _print_citations(data_dir, rows, handler, style)
         return
 
+    if view is not None:
+        repo_config = load_repo_config(data_dir)
+        lang = language or repo_config.get("language", "en")
+        markdown = fmt == "markdown"
+        citation_style = style or repo_config.get("citation_style", "apa")
+        try:
+            lines = entry_lines(data_dir, schema, view, rows, lang, citation_style=citation_style, markup=markdown)
+        except UnknownCitationStyle as exc:
+            typer.echo(str(exc))
+            raise typer.Exit(code=2)
+        bullet = "- " if markdown else ""
+        for line in lines:
+            typer.echo(f"{bullet}{line}")
+        return
+
     extra_fields = [order_by] if order_by else None
     for row in rows:
         typer.echo(row_summary(schema, row, extra_fields=extra_fields))
+
+
+def _resolve_list_view(data_dir: Path, category: str, view_name: str | None):
+    """The view `list --format text` renders through: the named one (which
+    must read this category), else the category's default view. None, with
+    a notice, when no view reads the category, so `list` falls back to its
+    summary lines."""
+    views_path = data_dir / "views.yaml"
+    views = load_views(views_path) if views_path.is_file() else {}
+    if view_name is None:
+        view = default_view_for(views, category)
+        if view is None:
+            typer.echo(f"No view in views.yaml reads '{category}'; showing summary lines.", err=True)
+        return view
+    view = views.get(view_name)
+    if view is None or view.source != category:
+        candidates = [name for name, v in views.items() if v.source == category]
+        typer.echo(
+            f"'{view_name}' isn't a view of '{category}'. "
+            f"Views that read it: {', '.join(candidates) or '(none)'}"
+        )
+        raise typer.Exit(code=2)
+    return view
 
 
 def _citation_capable_categories(data_dir: Path) -> list[str]:
