@@ -348,13 +348,15 @@ def query(
 @app.command()
 def stats(
     category: str = typer.Argument(None, help="Category to aggregate"),
-    by: str = typer.Option(..., "--by", help="Field to group by, or 'year' for the category's date field"),
+    by: str = typer.Option(
+        None, "--by", help="Field to group by, or 'year' for the category's date field (omit for just the total)",
+    ),
     search: str = typer.Option(None, "--search", help="Only count entries matching this text"),
     filter_flags: list[str] = typer.Option(None, "--filter", help="field=value, repeatable"),
     after: str = typer.Option(None, "--after", help="Inclusive lower bound on the category's date field"),
     before: str = typer.Option(None, "--before", help="Inclusive upper bound on the category's date field"),
 ):
-    """Count entries in a category, grouped by a field (or 'year')."""
+    """Count entries in a category: the total, or grouped by a field (or 'year') with --by."""
     data_dir = _find_repo_or_exit()
     schema = _require_category_or_exit(data_dir, category)
 
@@ -364,6 +366,10 @@ def stats(
     rows = query_category_rows(data_dir, category, filters=filters, date_range=date_range)
     if search:
         rows = search_rows(rows, search)
+
+    if by is None:
+        typer.echo(f"Total: {len(rows)}")
+        return
 
     # A derived field (e.g. a publication's `type`, from the citation
     # export via `type_map`) only exists once merged in from the handler.
@@ -386,6 +392,12 @@ def stats(
 
     for value, count in counts:
         typer.echo(f"{value}: {count}")
+    # `--by year` skips rows with no usable date; say so instead of
+    # letting the groups silently add up to less than the total.
+    undated = len(rows) - sum(count for _, count in counts)
+    if undated:
+        typer.echo(f"(no date): {undated}")
+    typer.echo(f"Total: {len(rows)}")
 
 
 @app.command(name="list")

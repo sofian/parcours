@@ -2318,8 +2318,13 @@ schema/handler awareness to resolve a citekey against.
 
 ### Stats
 ```
-parco stats <category> --by <field> [filtering options — see Filtering, below]
+parco stats <category> [--by <field>] [filtering options — see Filtering, below]
 ```
+Without `--by`, prints just the number of entries that survive the
+filters (`Total: 43`). With it, one `value: count` line per group,
+ending with the same `Total:` line; `--by year` also prints a
+`(no date): N` line for rows without a usable date, so the groups
+always add up to the total.
 Positional `<category>`, matching `list`/`add`/`edit`/`delete` (not a
 `--type` flag). Count-only: `SELECT <field>, COUNT(*) ... GROUP BY
 <field> ORDER BY <field>` against the named category, applied *after*

@@ -236,3 +236,52 @@ def test_stats_by_type_counts_only_filtered_rows(tmp_path, monkeypatch):
     assert result.exit_code == 0, result.stdout
     assert "journal-article: 1" in result.stdout
 
+
+def test_stats_without_by_prints_the_total(tmp_path, monkeypatch):
+    repo = _setup_data_repo(tmp_path)
+    monkeypatch.chdir(repo)
+
+    result = runner.invoke(app, ["stats", "widgets"])
+
+    assert result.exit_code == 0, result.stdout
+    assert result.stdout.strip() == "Total: 3"
+
+
+def test_stats_total_respects_filters(tmp_path, monkeypatch):
+    repo = _setup_data_repo(tmp_path)
+    monkeypatch.chdir(repo)
+
+    result = runner.invoke(app, ["stats", "widgets", "--filter", "status=published"])
+
+    assert result.stdout.strip() == "Total: 2"
+
+
+def test_stats_total_is_zero_when_nothing_matches(tmp_path, monkeypatch):
+    repo = _setup_data_repo(tmp_path)
+    monkeypatch.chdir(repo)
+
+    result = runner.invoke(app, ["stats", "widgets", "--search", "nonexistent"])
+
+    assert result.exit_code == 0
+    assert result.stdout.strip() == "Total: 0"
+
+
+def test_stats_grouped_output_ends_with_the_total(tmp_path, monkeypatch):
+    repo = _setup_data_repo(tmp_path)
+    monkeypatch.chdir(repo)
+
+    result = runner.invoke(app, ["stats", "widgets", "--by", "status"])
+
+    assert result.stdout.splitlines()[-1] == "Total: 3"
+
+
+def test_stats_by_year_counts_undated_rows_separately(tmp_path, monkeypatch):
+    repo = _setup_data_repo(tmp_path)
+    with open(repo / "entries" / "widgets.csv", "a", encoding="utf-8") as fh:
+        fh.write("p4,Fourth,published,\n")
+    monkeypatch.chdir(repo)
+
+    result = runner.invoke(app, ["stats", "widgets", "--by", "year"])
+
+    assert "(no date): 1" in result.stdout
+    assert result.stdout.splitlines()[-1] == "Total: 4"
