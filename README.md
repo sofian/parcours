@@ -31,6 +31,21 @@ CSV files (source of truth, git-tracked)
 
 Bibliographic metadata lives in [Zotero](https://www.zotero.org/) (kept in sync on disk with Better BibTeX auto-export). The publications CSV stores a citekey linking to it, plus CV-specific fields Zotero doesn't track.
 
+## Installation
+
+```bash
+pipx install git+https://github.com/sofian/parcours  # or: pip install -e . from a checkout
+parco --install-completion                           # optional, once: tab completion (see below)
+```
+
+**Tab completion** lets <kbd>Tab</kbd> fill in category names, field names
+(`--order-by`, `stats --by`) and filter values (`--filter status=<Tab>` lists
+that field's allowed values). Your shell only offers it once a small
+completion script is registered in its startup file, which installing a
+Python package can't do for you. `parco init` offers to set it up at the end
+of its wizard; otherwise run `parco --install-completion` once (bash, zsh,
+fish or PowerShell) and open a new terminal.
+
 ## Usage
 
 ```bash
@@ -43,6 +58,11 @@ parco edit grants --search "FRQSC"
 parco delete presentations --search "ACFAS"
 parco list                          # no category given: shows what's available
 parco list artworks --order-by date --desc
+
+# Discover categories and their fields (types, required, allowed values)
+parco schema                        # every category, with entry counts
+parco schema grants                 # one category's fields
+parco stats grants --help           # any command's help lists the named category's fields
 
 # Validate your data
 parco lint
@@ -57,12 +77,14 @@ parco translation list
 
 # Ad-hoc SQL, counts, and formatted citations
 parco query "SELECT status, count(*) FROM grants GROUP BY status"
+parco stats publications            # just the total
 parco stats grants --by year
+parco stats publications --by type  # journal articles, book chapters, … (from Zotero via type_map)
 parco list publications --format citation --style apa
 parco list exhibitions --format text      # one readable line per entry, through views.yaml
 ```
 
-`add`/`edit`/`delete`/`list` never hardcode a category list — `categories/*.yaml` in your data repo defines what exists, and every one of these commands shows you the available categories if you omit one or type it wrong. `add`/`edit` also accept `--field value` flags to pre-fill the wizard (e.g. `parco add grants --funder FRQSC`) without skipping it. `stats`' `--by year` special-case only applies to categories with a real local date field — the shipped `publications` schema keeps its dates in Zotero rather than a local column, so use a category like `grants` for that example.
+`add`/`edit`/`delete`/`list` never hardcode a category list — `categories/*.yaml` in your data repo defines what exists. `parco schema` shows what's there, every command lists the available categories if you omit one, and a mistyped category or field name gets a "Did you mean …?" suggestion with the valid choices. `add`/`edit` also accept `--field value` flags to pre-fill the wizard (e.g. `parco add grants --funder FRQSC`) without skipping it. `stats`' `--by year` special-case only applies to categories with a real local date field — the shipped `publications` schema keeps its dates in Zotero rather than a local column, so use a category like `grants` for that example.
 
 **Not built yet** — designed in [`SPECS.md`](SPECS.md) but not implemented:
 

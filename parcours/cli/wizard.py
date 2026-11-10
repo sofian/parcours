@@ -7,6 +7,7 @@ from datetime import date
 
 import typer
 
+from ..core.describe import UNSEARCHED_FIELDS
 from ..core.dates import InvalidDateError, date_format_hint, date_input_problem, parse_partial_date
 from ..core.schema import CategorySchema, FieldSpec
 
@@ -213,8 +214,6 @@ def row_summary(schema: CategorySchema, row: dict, extra_fields: list[str] | Non
     return ", ".join(parts)
 
 
-# Notes left while entering data; `parco query` can still search them.
-_UNSEARCHED_FIELDS = ("comment",)
 
 
 def search_rows(rows: list[dict], search_text: str) -> list[dict]:
@@ -223,7 +222,7 @@ def search_rows(rows: list[dict], search_text: str) -> list[dict]:
         row for row in rows
         if any(
             needle in str(value).lower()
-            for name, value in row.items() if value and name not in _UNSEARCHED_FIELDS
+            for name, value in row.items() if value and name not in UNSEARCHED_FIELDS
         )
     ]
 

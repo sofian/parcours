@@ -195,3 +195,73 @@ def test_init_orders_export_backed_sections_by_their_export_date(tmp_path, monke
     assert result.exit_code == 0, result.stdout
     profile_text = "".join(p.read_text(encoding="utf-8") for p in (target / "profiles").glob("*.yaml"))
     assert "- id: press\n  source: press\n  order_by: zotero_date desc" in profile_text
+
+
+_INIT_INPUT = "Jane\nDoe\n\n1\nAssociate Professor\njane@example.edu\n\n\nCAD\n\ny\n"
+
+
+def test_init_offers_shell_completion_and_installs_it_on_yes(tmp_path, monkeypatch):
+    _git_env(monkeypatch)
+    installed = []
+    monkeypatch.setattr("parcours.cli.main.detect_shell", lambda: "bash")
+    monkeypatch.setattr("parcours.cli.main.completion_installed", lambda shell: False)
+    monkeypatch.setattr(
+        "parcours.cli.main.install_completion",
+        lambda shell: installed.append(shell) or tmp_path / ".bash_completions" / "parco.sh",
+    )
+
+    result = runner.invoke(app, ["init", str(tmp_path / "my-cv")], input=_INIT_INPUT + "y\n")
+
+    assert result.exit_code == 0, result.stdout
+    assert "Enable tab completion" in result.stdout
+    assert installed == ["bash"]
+    assert "new terminal" in result.stdout
+
+
+def test_init_completion_offer_declined_points_to_the_flag(tmp_path, monkeypatch):
+    _git_env(monkeypatch)
+    monkeypatch.setattr("parcours.cli.main.detect_shell", lambda: "zsh")
+    monkeypatch.setattr("parcours.cli.main.completion_installed", lambda shell: False)
+
+    result = runner.invoke(app, ["init", str(tmp_path / "my-cv")], input=_INIT_INPUT + "n\n")
+
+    assert result.exit_code == 0, result.stdout
+    assert "parco --install-completion" in result.stdout
+
+
+def test_init_skips_the_completion_offer_when_already_installed(tmp_path, monkeypatch):
+    _git_env(monkeypatch)
+    monkeypatch.setattr("parcours.cli.main.detect_shell", lambda: "bash")
+    monkeypatch.setattr("parcours.cli.main.completion_installed", lambda shell: True)
+
+    result = runner.invoke(app, ["init", str(tmp_path / "my-cv")], input=_INIT_INPUT)
+
+    assert result.exit_code == 0, result.stdout
+    assert "Enable tab completion" not in result.stdout
+
+
+def test_init_skips_the_completion_offer_for_an_unsupported_shell(tmp_path, monkeypatch):
+    _git_env(monkeypatch)
+    monkeypatch.setattr("parcours.cli.main.detect_shell", lambda: "tcsh")
+
+    result = runner.invoke(app, ["init", str(tmp_path / "my-cv")], input=_INIT_INPUT)
+
+    assert result.exit_code == 0, result.stdout
+    assert "Enable tab completion" not in result.stdout
+
+
+def test_init_reports_a_failed_completion_install_without_failing(tmp_path, monkeypatch):
+    _git_env(monkeypatch)
+    monkeypatch.setattr("parcours.cli.main.detect_shell", lambda: "bash")
+    monkeypatch.setattr("parcours.cli.main.completion_installed", lambda shell: False)
+
+    def _fail(shell):
+        raise OSError("permission denied")
+
+    monkeypatch.setattr("parcours.cli.main.install_completion", _fail)
+
+    result = runner.invoke(app, ["init", str(tmp_path / "my-cv")], input=_INIT_INPUT + "y\n")
+
+    assert result.exit_code == 0, result.stdout
+    assert "permission denied" in result.stdout
+    assert "parco --install-completion" in result.stdout

@@ -3,6 +3,7 @@
 architecture: modular core + thin interfaces")."""
 
 import csv
+import dataclasses
 import json
 import sys
 from pathlib import Path
@@ -21,6 +22,7 @@ from ..core.data import (
     query_category_rows,
     run_select_query,
 )
+from ..core.describe import category_summaries, close_matches, describe_category
 from ..core.entries import CommitFailed, add_entry, delete_entry, edit_entry, fill_missing_ids, is_file_dirty
 from ..core.handlers import load_handler
 from ..core.handlers.base import CategoryHandler, HandlerContext
@@ -53,6 +55,18 @@ from ..core.translations import (
 )
 from ..core.views import load_views
 from ..core.vocab import VocabError, load_vocab
+from .discovery import (
+    CategoryHelpCommand,
+    complete_by,
+    complete_category,
+    complete_field,
+    complete_filter,
+    completion_installed,
+    derived_fields_for,
+    detect_shell,
+    install_completion,
+    SUPPORTED_SHELLS,
+)
 from .wizard import (
     ask_field_by_name,
     ask_group_fields,
@@ -82,7 +96,7 @@ def _find_repo_or_exit() -> Path:
 
 @app.command()
 def lint(
-    category: str = typer.Argument(None, help="Only lint this category"),
+    category: str = typer.Argument(None, help="Only lint this category", autocompletion=complete_category),
     fix: bool = typer.Option(
         False, "--fix", help="Apply the fixes that need no judgment (generate missing ids) before linting"
     ),
@@ -345,14 +359,17 @@ def query(
         typer.echo(json.dumps(rows, indent=2))
 
 
-@app.command()
+@app.command(cls=CategoryHelpCommand)
 def stats(
-    category: str = typer.Argument(None, help="Category to aggregate"),
+    category: str = typer.Argument(None, help="Category to aggregate", autocompletion=complete_category),
     by: str = typer.Option(
         None, "--by", help="Field to group by, or 'year' for the category's date field (omit for just the total)",
+        autocompletion=complete_by,
     ),
     search: str = typer.Option(None, "--search", help="Only count entries matching this text"),
-    filter_flags: list[str] = typer.Option(None, "--filter", help="field=value, repeatable"),
+    filter_flags: list[str] = typer.Option(
+        None, "--filter", help="field=value, repeatable", autocompletion=complete_filter,
+    ),
     after: str = typer.Option(None, "--after", help="Inclusive lower bound on the category's date field"),
     before: str = typer.Option(None, "--before", help="Inclusive upper bound on the category's date field"),
 ):
@@ -383,8 +400,11 @@ def stats(
     try:
         counts = aggregate_counts(schema, rows, by, derived_fields=derived_fields)
     except UnknownStatsField as exc:
-        typer.echo(str(exc))
-        raise typer.Exit(code=2)
+        if by == "year":
+            typer.echo(str(exc))
+            raise typer.Exit(code=2)
+        extra = (["year"] if schema.default_date_field() else []) + derived_fields
+        _exit_unknown_field(schema, by, extra=extra)
 
     if not counts:
         typer.echo("No entries found.")
@@ -400,13 +420,111 @@ def stats(
     typer.echo(f"Total: {len(rows)}")
 
 
-@app.command(name="list")
+def _field_requirement(field) -> str:
+    if field.generated:
+        return "generated"
+    if field.required and field.required_unless:
+        conditions = ", ".join(f"{k}={v}" for k, v in field.required_unless.items())
+        return f"unless {conditions}"
+    return "yes" if field.required else ""
+
+
+def _field_values(field) -> str:
+    if field.vocab:
+        return f"{field.vocab}: {', '.join(str(v) for v in field.values)}"
+    if field.glossary:
+        return f"glossary: {field.glossary}"
+    if field.type == "bool":
+        return "true, false"
+    if field.precision:
+        return f"precision: {field.precision} or finer"
+    return ""
+
+
+def _field_notes(field, date_field: str | None) -> str:
+    if field.derived:
+        return "derived (not in CSV): --by only"
+    if field.name == date_field:
+        return "date field: --by year, --after/--before"
+    return ""
+
+
+@app.command()
+def schema(
+    category: str = typer.Argument(
+        None, help="Category to describe (omit to list categories)", autocompletion=complete_category,
+    ),
+    fmt: str = typer.Option("table", "--format", help="Output format: table or json"),
+):
+    """Show the available categories, or a category's fields: types, required, allowed values and where each can be used."""
+    data_dir = _find_repo_or_exit()
+
+    if fmt not in ("table", "json"):
+        typer.echo(f"Unknown format: '{fmt}' (expected table or json)")
+        raise typer.Exit(code=2)
+
+    if category is None:
+        summaries = category_summaries(data_dir, load_all_schemas(data_dir / "categories"))
+        if fmt == "json":
+            typer.echo(json.dumps([dataclasses.asdict(s) for s in summaries], indent=2))
+            return
+        rows = [
+            {"category": s.name, "entries": s.entries, "date field": s.date_field or "-"}
+            for s in summaries
+        ]
+        typer.echo(format_table(["category", "entries", "date field"], rows))
+        typer.echo("")
+        typer.echo("Run 'parco schema <category>' to see a category's fields.")
+        return
+
+    category_schema = _load_schema_or_exit(data_dir, category)
+    try:
+        vocab = load_vocab(data_dir / "vocab.yaml")
+    except (VocabError, FileNotFoundError) as exc:
+        typer.echo(f"Config error: {exc}")
+        raise typer.Exit(code=2)
+    info = describe_category(category_schema, vocab, derived_fields_for(data_dir, category_schema))
+
+    if fmt == "json":
+        typer.echo(json.dumps(dataclasses.asdict(info), indent=2))
+        return
+
+    entries = len(load_category_rows(data_dir, category))
+    typer.echo(f"{info.name} — {entries} entr{'y' if entries == 1 else 'ies'} (handler: {info.handler})")
+    typer.echo("")
+    rows = [
+        {
+            "field": f.name,
+            "type": "-" if f.derived else f.type,
+            "required": _field_requirement(f),
+            "values": _field_values(f),
+            "notes": _field_notes(f, info.date_field),
+        }
+        for f in info.fields
+    ]
+    typer.echo(format_table(["field", "type", "required", "values", "notes"], rows))
+    typer.echo("")
+    for group in info.require_one_of:
+        typer.echo(f"At least one of: {', '.join(group)}")
+    typer.echo(
+        "Every field works with --filter field=value, list --order-by, stats --by, "
+        "and (unless generated) add/edit --field value."
+    )
+    searched = "every field" + (f" except: {', '.join(info.unsearched)}" if info.unsearched else "")
+    typer.echo(f"--search matches {searched}.")
+
+
+@app.command(name="list", cls=CategoryHelpCommand)
 def list_command(
-    category: str = typer.Argument(None, help="Category to list (omit to see available categories)"),
+    category: str = typer.Argument(
+        None, help="Category to list (omit to see available categories)", autocompletion=complete_category,
+    ),
     search: str = typer.Option(None, "--search", help="Only show entries matching this text"),
-    order_by: str = typer.Option(None, "--order-by", help="Sort by this field"),
+    order_by: str = typer.Option(None, "--order-by", help="Sort by this field", autocompletion=complete_field),
     desc: bool = typer.Option(False, "--desc", help="Sort descending (requires --order-by)"),
-    filter_flags: list[str] = typer.Option(None, "--filter", help="field=value, repeatable"),
+    filter_flags: list[str] = typer.Option(
+        None, "--filter", help="field=value, repeatable", autocompletion=complete_filter,
+    ),
     after: str = typer.Option(None, "--after", help="Inclusive lower bound on the category's date field"),
     before: str = typer.Option(None, "--before", help="Inclusive upper bound on the category's date field"),
     fmt: str = typer.Option(
@@ -454,8 +572,7 @@ def list_command(
         typer.echo("--desc requires --order-by")
         raise typer.Exit(code=2)
     if order_by and schema.get_field(order_by) is None:
-        typer.echo(f"Unknown field: '{order_by}'")
-        raise typer.Exit(code=2)
+        _exit_unknown_field(schema, order_by)
 
     filters = _parse_filter_flags(schema, filter_flags or [])
     if view_name:
@@ -579,6 +696,9 @@ def _load_schema_or_exit(data_dir: Path, category: str) -> CategorySchema:
     schemas = load_all_schemas(data_dir / "categories")
     if category not in schemas:
         typer.echo(f"Unknown category: '{category}'.")
+        suggestions = close_matches(category, list(schemas))
+        if suggestions:
+            typer.echo(f"Did you mean: {', '.join(suggestions)}?")
         typer.echo("Available categories:")
         _print_available_categories(data_dir)
         raise typer.Exit(code=2)
@@ -597,6 +717,19 @@ def _require_category_or_exit(data_dir: Path, category: str | None) -> CategoryS
     return _load_schema_or_exit(data_dir, category)
 
 
+def _exit_unknown_field(schema: CategorySchema, name: str, extra: list[str] = ()) -> None:
+    """Unknown-field error with a "did you mean" hint and the valid
+    choices, so a typo never sends the user off to read the schema."""
+    choices = [*schema.field_names(), *[e for e in extra if schema.get_field(e) is None]]
+    typer.echo(f"Unknown field: '{name}' for category '{schema.name}'.")
+    suggestions = close_matches(name, choices)
+    if suggestions:
+        typer.echo(f"Did you mean: {', '.join(suggestions)}?")
+    typer.echo(f"Valid fields: {', '.join(choices)}")
+    typer.echo(f"Run 'parco schema {schema.name}' for types and allowed values.")
+    raise typer.Exit(code=2)
+
+
 def _parse_filter_flags(schema: CategorySchema, filter_flags: list[str]) -> dict[str, list[str]]:
     filters: dict[str, list[str]] = {}
     for flag in filter_flags:
@@ -605,8 +738,7 @@ def _parse_filter_flags(schema: CategorySchema, filter_flags: list[str]) -> dict
             raise typer.Exit(code=2)
         field_name, value = flag.split("=", 1)
         if schema.get_field(field_name) is None:
-            typer.echo(f"Unknown field: '{field_name}'")
-            raise typer.Exit(code=2)
+            _exit_unknown_field(schema, field_name)
         filters.setdefault(field_name, []).append(value)
     return filters
 
@@ -655,13 +787,24 @@ def _reject_unknown_fields(schema: CategorySchema, prefill: dict[str, str]) -> N
         name for name in prefill
         if schema.get_field(name) is None or schema.get_field(name).generated
     ]
-    if unknown:
-        typer.echo(f"Unknown or non-writable field(s): {', '.join(unknown)}")
-        raise typer.Exit(code=2)
+    if not unknown:
+        return
+    typer.echo(f"Unknown or non-writable field(s): {', '.join(unknown)}")
+    writable = [f.name for f in schema.fields if not f.generated]
+    for name in unknown:
+        suggestions = close_matches(name, writable)
+        if suggestions:
+            typer.echo(f"  --{name}: did you mean {', '.join('--' + s for s in suggestions)}?")
+    typer.echo(f"Writable fields: {', '.join(writable)}")
+    typer.echo(f"Run 'parco schema {schema.name}' for types and allowed values.")
+    raise typer.Exit(code=2)
 
 
-@app.command(context_settings={"ignore_unknown_options": True, "allow_extra_args": True})
-def add(ctx: typer.Context, category: str = typer.Argument(None, help="Category to add an entry to")):
+@app.command(cls=CategoryHelpCommand, context_settings={"ignore_unknown_options": True, "allow_extra_args": True})
+def add(
+    ctx: typer.Context,
+    category: str = typer.Argument(None, help="Category to add an entry to", autocompletion=complete_category),
+):
     """Interactively add a new entry to a category. Extra --field value flags pre-fill the wizard."""
     data_dir = _find_repo_or_exit()
     schema = _require_category_or_exit(data_dir, category)
@@ -692,10 +835,10 @@ def add(ctx: typer.Context, category: str = typer.Argument(None, help="Category 
         typer.echo(f"Added {category} entry {row['id']}.")
 
 
-@app.command(context_settings={"ignore_unknown_options": True, "allow_extra_args": True})
+@app.command(cls=CategoryHelpCommand, context_settings={"ignore_unknown_options": True, "allow_extra_args": True})
 def edit(
     ctx: typer.Context,
-    category: str = typer.Argument(None, help="Category to edit an entry in"),
+    category: str = typer.Argument(None, help="Category to edit an entry in", autocompletion=complete_category),
     search: str = typer.Option(..., "--search", help="Text to search for"),
 ):
     """Search for an entry and interactively edit it."""
@@ -738,9 +881,9 @@ def edit(
         typer.echo(f"Edited {category} entry {updated['id']}.")
 
 
-@app.command()
+@app.command(cls=CategoryHelpCommand)
 def delete(
-    category: str = typer.Argument(None, help="Category to delete an entry from"),
+    category: str = typer.Argument(None, help="Category to delete an entry from", autocompletion=complete_category),
     search: str = typer.Option(..., "--search", help="Text to search for"),
 ):
     """Search for an entry and delete it after one confirmation."""
@@ -1165,8 +1308,30 @@ def init(
         raise typer.Exit(code=1)
 
     typer.echo(f"\nInitialized a new parco data repo at {target}.")
+    _offer_shell_completion()
     typer.echo("Next: `parco add <category>` to start entering data, "
                "`parco build --profile <name>` once you have some.")
+
+
+def _offer_shell_completion() -> None:
+    """Tab completion needs a script registered in the user's shell config,
+    which installing the package can't do — so offer it here, once, rather
+    than leaving users to discover `--install-completion`."""
+    shell = detect_shell()
+    if shell not in SUPPORTED_SHELLS or completion_installed(shell):
+        return
+    if not typer.confirm(
+        f"Enable tab completion for parco in {shell}? (adds one line to your shell's startup file)",
+        default=True,
+    ):
+        typer.echo("Skipped. Run `parco --install-completion` any time to enable it.")
+        return
+    try:
+        path = install_completion(shell)
+    except Exception as exc:
+        typer.echo(f"Couldn't install tab completion ({exc}). Run `parco --install-completion` to try again.")
+        return
+    typer.echo(f"Tab completion installed in {path} — open a new terminal for it to take effect.")
 
 
 if __name__ == "__main__":

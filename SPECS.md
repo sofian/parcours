@@ -2353,6 +2353,48 @@ misleading with no `rates.csv` conversion in place yet (see Currency
 conversion); `stats` waits for that to exist as its own piece of work
 rather than guessing or warning its way around it.
 
+### Schema (discovering categories and fields)
+```
+parco schema                         # every category, its entry count and date field
+parco schema <category>              # its fields: type, required, allowed values, notes
+parco schema <category> --format json
+```
+Lets a user find out what to type without reading `categories/*.yaml`.
+For each field it shows the type; whether it's required (`yes`,
+`generated`, or `unless <field>=<value>` for `required_unless`); its
+allowed values (vocab name and values, glossary category, `true, false`
+for a bool, the date precision floor); and notes for the special cases:
+the category's date field (the one `--by year`/`--after`/`--before`
+use) and handler-derived fields such as `publications`' `type` (usable
+only with `stats --by`). It ends with any `require_one_of` groups and
+the fields `--search` skips. The structured description comes from
+`core/describe.py` (`describe_category`, `category_summaries`), the one
+source shared by the three other discoverability aids below:
+
+- **Errors suggest.** An unknown category, `--filter`/`--order-by`/
+  `--by` field, or `add`/`edit` `--field` flag answers "Did you mean …?"
+  (via `difflib`), lists the valid names, and points to `parco schema
+  <category>`.
+- **`--help` knows the category.** `list`, `stats`, `add`, `edit` and
+  `delete` end their help with the fields of the category on the same
+  command line (`parco stats grants --help`), or with a pointer to
+  `parco schema` when none is given. `--help` fires mid-parse, before
+  the category argument is stored, so the command class keeps the raw
+  tokens to find it.
+- **Shell completion.** Category arguments complete to category names;
+  `--order-by` to fields; `--by` to fields plus `year` and derived
+  fields; `--filter` to `field=` and then, after the `=`, to that
+  field's vocab values (or `true`/`false`). The shell only asks parco
+  for completions once a script is registered in its startup file, which
+  a pip/pipx install can't do, so `parco init` ends by offering to run
+  the same setup as `parco --install-completion` (default yes; skipped
+  when the shell is unsupported or completion is already installed; a
+  failed install is reported, never fatal). The `--field value` flags of
+  `add`/`edit` are free-form extra arguments, so they don't complete.
+
+All four fail quietly outside a data repo or on a broken config (no
+completions, the generic help pointer), never with a traceback.
+
 ### Filtering (shared by `list` and `stats`)
 ```
 --search "<text>"          # free-text substring across every field
