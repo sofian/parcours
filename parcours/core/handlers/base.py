@@ -41,6 +41,17 @@ class CategoryHandler(ABC):
         failures with no obvious common cause."""
         return []
 
+    def derived_fields(self) -> list[str]:
+        """Names of the read-only fields `derive()` adds to a row — values
+        computed from elsewhere (e.g. a citation export), never stored in
+        the CSV. `parco stats --by` accepts these alongside schema fields."""
+        return []
+
+    def derive(self, row: dict) -> dict:
+        """The `derived_fields()` values for one row; a field with no value
+        for this row is left out."""
+        return {}
+
     @abstractmethod
     def find_matches(self, entry: dict, existing: list[dict]) -> list[Match]:
         """Check `entry` against `existing` rows per the schema's own

@@ -265,3 +265,44 @@ def test_validate_accepts_an_export_record_with_a_date(tmp_path):
         tmp_path, [{"id": "dated", "issued": {"date-parts": [[2021]]}}]
     )
     assert handler.validate({"id": "p1", "citekey": "dated"}) == []
+
+
+def _schema_with_type_map(json_rel_path):
+    return CategorySchema(
+        name="publications",
+        handler="publications",
+        options={
+            "json": json_rel_path,
+            "type_map": {"article-journal": "journal-article", "chapter": "book-chapter"},
+        },
+    )
+
+
+def test_derived_fields_include_type_when_schema_declares_a_type_map(tmp_path):
+    json_path = _write_csl_json(tmp_path, [])
+    handler = PublicationsHandler(_schema_with_type_map(json_path), HandlerContext(data_dir=tmp_path))
+    assert handler.derived_fields() == ["type"]
+
+
+def test_derived_fields_empty_without_a_type_map(tmp_path):
+    json_path = _write_csl_json(tmp_path, [])
+    handler = PublicationsHandler(_schema(json_path), HandlerContext(data_dir=tmp_path))
+    assert handler.derived_fields() == []
+
+
+def test_derive_maps_the_csl_type_through_the_type_map(tmp_path):
+    json_path = _write_csl_json(tmp_path, [{"id": "a", "type": "article-journal"}])
+    handler = PublicationsHandler(_schema_with_type_map(json_path), HandlerContext(data_dir=tmp_path))
+    assert handler.derive({"citekey": "a"}) == {"type": "journal-article"}
+
+
+def test_derive_keeps_the_raw_csl_type_when_unmapped(tmp_path):
+    json_path = _write_csl_json(tmp_path, [{"id": "a", "type": "report"}])
+    handler = PublicationsHandler(_schema_with_type_map(json_path), HandlerContext(data_dir=tmp_path))
+    assert handler.derive({"citekey": "a"}) == {"type": "report"}
+
+
+def test_derive_leaves_type_out_for_an_unresolved_citekey(tmp_path):
+    json_path = _write_csl_json(tmp_path, [])
+    handler = PublicationsHandler(_schema_with_type_map(json_path), HandlerContext(data_dir=tmp_path))
+    assert handler.derive({"citekey": "missing"}) == {}

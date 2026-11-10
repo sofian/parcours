@@ -35,6 +35,22 @@ class PublicationsHandler(CategoryHandler):
     def resolve(self, citekey: str) -> dict | None:
         return self._csl_by_key.get(citekey)
 
+    def derived_fields(self) -> list[str]:
+        # The CSL `type_map` -> `type` derivation is optional: review and
+        # catalog reuse this handler without subdividing by type.
+        return ["type"] if self.schema.options.get("type_map") else []
+
+    def derive(self, row: dict) -> dict:
+        if not self.derived_fields():
+            return {}
+        record = self.resolve(row.get("citekey") or "")
+        csl_type = (record or {}).get("type")
+        if not csl_type:
+            return {}
+        # An unmapped CSL type is kept as-is rather than dropped, so counts
+        # still add up; lint is what flags it.
+        return {"type": self.schema.options["type_map"].get(csl_type, csl_type)}
+
     def validate(self, entry: dict) -> list[LintIssue]:
         citekey = entry.get("citekey") or ""
         if not citekey:

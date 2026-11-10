@@ -18,7 +18,13 @@ class UnknownStatsField(Exception):
     `default_date_field()`."""
 
 
-def aggregate_counts(schema: CategorySchema, rows: list[dict], by: str) -> list[tuple[str, int]]:
+def aggregate_counts(
+    schema: CategorySchema, rows: list[dict], by: str, derived_fields: list[str] = (),
+) -> list[tuple[str, int]]:
+    """`derived_fields` names fields the caller has already merged into
+    `rows` from the category's handler (e.g. a publication's `type` from
+    the citation export) — accepted for `by` even though they aren't
+    schema fields."""
     if by == "year":
         date_field = schema.default_date_field()
         if date_field is None:
@@ -34,7 +40,7 @@ def aggregate_counts(schema: CategorySchema, rows: list[dict], by: str) -> list[
                 continue
         return sorted(counter.items(), key=lambda pair: pair[0])
 
-    if schema.get_field(by) is None:
+    if schema.get_field(by) is None and by not in derived_fields:
         raise UnknownStatsField(f"Unknown field '{by}' for category '{schema.name}'")
 
     counter = Counter(row.get(by) or "(blank)" for row in rows)

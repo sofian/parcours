@@ -148,9 +148,11 @@ schema may also name a custom handler by dotted import path
   featuring it is authored by someone else, not you, so it doesn't
   belong in your own `publications` table, but is exactly as
   Zotero-linked. The handler's CSL `type_map` → `type` derivation is
-  **optional**: it only runs when a schema declares both `options.type_map`
-  and a `type` field, which `review`/`catalog` don't (they need no
-  further subdivision; the category itself says what they are).
+  **optional**: it only runs when a schema declares `options.type_map`,
+  which `review`/`catalog` don't (they need no further subdivision; the
+  category itself says what they are). `type` is a derived, read-only
+  field (never a CSV column): an unmapped CSL type passes through as-is
+  (lint flags it), an unresolved citekey yields no value.
 - **Interface stays interface-free:** handlers live in the core layer, so
   they never prompt or print. They describe the fields the wizard should
   ask about, return structured validation and dedup results, and raise
@@ -2335,7 +2337,12 @@ this is the flagship use case (a category with a real local date
 field, per year — `publications`' and `press`' own dates live in
 Zotero, not a local column, so `stats publications --by year` genuinely
 doesn't apply to them) and worth a small special-case rather than making everyone
-write `parco query` by hand for it. **No dollar-amount aggregation in this first cut** —
+write `parco query` by hand for it. `--by` also accepts a handler's
+derived fields (`CategoryHandler.derived_fields()` / `derive(row)`),
+merged into the filtered rows before counting — currently just
+`publications`' `type` from `type_map`, so `parco stats publications
+--by type` gives counts per journal article, book chapter, etc. (rows
+whose citekey doesn't resolve count under `(blank)`). **No dollar-amount aggregation in this first cut** —
 summing `grants.amount` across mixed currencies would be silently
 misleading with no `rates.csv` conversion in place yet (see Currency
 conversion); `stats` waits for that to exist as its own piece of work

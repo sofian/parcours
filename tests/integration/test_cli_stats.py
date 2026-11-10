@@ -174,3 +174,65 @@ fields:
 
     assert result.exit_code == 2
     assert "date field" in result.stdout
+
+
+def _setup_publications_repo(tmp_path):
+    import json
+
+    (tmp_path / "parco.yaml").write_text("name: test-repo\n")
+    (tmp_path / "categories").mkdir()
+    (tmp_path / "categories" / "publications.yaml").write_text("""
+name: publications
+handler: publications
+options:
+  json: reference/library.json
+  type_map:
+    article-journal: journal-article
+    chapter: book-chapter
+fields:
+  - {name: id, generated: true}
+  - {name: citekey, required: true}
+  - {name: status, required: true}
+""")
+    (tmp_path / "vocab.yaml").write_text("{}\n")
+    (tmp_path / "reference").mkdir()
+    (tmp_path / "reference" / "library.json").write_text(json.dumps([
+        {"id": "a", "type": "article-journal"},
+        {"id": "b", "type": "article-journal"},
+        {"id": "c", "type": "chapter"},
+        {"id": "d", "type": "report"},
+    ]), encoding="utf-8")
+    (tmp_path / "entries").mkdir()
+    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n")
+    (tmp_path / "entries" / "publications.csv").write_text(
+        "id,citekey,status\n"
+        "p1,a,published\n"
+        "p2,b,submitted\n"
+        "p3,c,published\n"
+        "p4,d,published\n",
+        encoding="utf-8",
+    )
+    return tmp_path
+
+
+def test_stats_counts_publications_by_type_derived_from_the_type_map(tmp_path, monkeypatch):
+    repo = _setup_publications_repo(tmp_path)
+    monkeypatch.chdir(repo)
+
+    result = runner.invoke(app, ["stats", "publications", "--by", "type"])
+
+    assert result.exit_code == 0, result.stdout
+    assert "journal-article: 2" in result.stdout
+    assert "book-chapter: 1" in result.stdout
+    assert "report: 1" in result.stdout
+
+
+def test_stats_by_type_counts_only_filtered_rows(tmp_path, monkeypatch):
+    repo = _setup_publications_repo(tmp_path)
+    monkeypatch.chdir(repo)
+
+    result = runner.invoke(app, ["stats", "publications", "--by", "type", "--filter", "status=published"])
+
+    assert result.exit_code == 0, result.stdout
+    assert "journal-article: 1" in result.stdout
+

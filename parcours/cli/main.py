@@ -365,8 +365,17 @@ def stats(
     if search:
         rows = search_rows(rows, search)
 
+    # A derived field (e.g. a publication's `type`, from the citation
+    # export via `type_map`) only exists once merged in from the handler.
+    derived_fields: list[str] = []
+    if schema.get_field(by) is None:
+        handler = load_handler(schema, HandlerContext(data_dir=data_dir))
+        derived_fields = handler.derived_fields()
+        if by in derived_fields:
+            rows = [{**row, **handler.derive(row)} for row in rows]
+
     try:
-        counts = aggregate_counts(schema, rows, by)
+        counts = aggregate_counts(schema, rows, by, derived_fields=derived_fields)
     except UnknownStatsField as exc:
         typer.echo(str(exc))
         raise typer.Exit(code=2)

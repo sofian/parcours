@@ -69,3 +69,11 @@ def test_results_are_sorted_by_group_value():
     counts = aggregate_counts(_schema(), rows, "status")
 
     assert [value for value, _ in counts] == ["accepted", "draft", "published"]
+
+
+def test_aggregates_by_a_derived_field_not_in_the_schema():
+    rows = [{"type": "book"}, {"type": "book"}, {}]
+
+    counts = aggregate_counts(_schema(), rows, "type", derived_fields=["type"])
+
+    assert counts == [("(blank)", 1), ("book", 2)]
