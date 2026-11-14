@@ -12,3 +12,13 @@ def _no_shell_completion_setup(monkeypatch):
         raise AssertionError("tests must not install shell completion")
 
     monkeypatch.setattr("parcours.cli.main.install_completion", _refuse)
+
+
+@pytest.fixture(autouse=True)
+def _no_network_exchange_rates(monkeypatch):
+    """No test may download the real ECB file: a test that needs rates
+    passes its own `fetch` or patches this back in."""
+    def _refuse():
+        raise AssertionError("tests must not download exchange rates")
+
+    monkeypatch.setattr("parcours.core.rates.fetch_ecb_history", _refuse)

@@ -243,3 +243,39 @@ fields:
         "w3,Tidal Map II,,Tides\n"
     )
     assert run_lint(repo) == []
+
+
+def _grants_repo(tmp_path, rates):
+    (tmp_path / "parco.yaml").write_text("currency: {default: CAD, report: CAD}\n")
+    (tmp_path / "categories").mkdir()
+    (tmp_path / "categories" / "grants.yaml").write_text("""
+name: grants
+handler: generic
+fields:
+  - {name: id, generated: true}
+  - {name: start_date, type: date, precision: year}
+  - {name: amount, type: number}
+  - {name: currency}
+""")
+    (tmp_path / "vocab.yaml").write_text("{}\n")
+    (tmp_path / "entries").mkdir()
+    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n")
+    (tmp_path / "entries" / "grants.csv").write_text(
+        "id,start_date,amount,currency\ng1,2020,1100,USD\ng2,2020,500,CAD\ng3,2021,,USD\n"
+    )
+    (tmp_path / "reference").mkdir()
+    (tmp_path / "reference" / "rates.csv").write_text(rates)
+    return tmp_path
+
+
+def test_warns_about_an_amount_with_no_exchange_rate_without_fetching(tmp_path):
+    repo = _grants_repo(tmp_path, "month,from,to,rate\n")
+    issues = run_lint(repo)
+    assert [(i.row_id, i.field, i.severity) for i in issues] == [("g1", "amount", "warning")]
+    assert "USD" in issues[0].message and "2020-01" in issues[0].message
+    assert "parco refresh rates" in issues[0].message
+
+
+def test_no_exchange_rate_warning_once_the_rate_is_there(tmp_path):
+    repo = _grants_repo(tmp_path, "month,from,to,rate\n2020-01,EUR,USD,1.1\n2020-01,EUR,CAD,1.45\n")
+    assert run_lint(repo) == []

@@ -90,3 +90,36 @@ def test_generic_handler_validate_returns_no_extra_issues(tmp_path):
     schema = _schema([])
     handler = GenericHandler(schema, _context(tmp_path))
     assert handler.validate({"id": "new"}) == []
+
+
+def _money_handler(tmp_path, rates="month,from,to,rate\n2020-01,EUR,USD,1.1\n2020-01,EUR,CAD,1.45\n"):
+    from parcours.core.schema import FieldSpec
+    (tmp_path / "parco.yaml").write_text("currency: {default: CAD, report: CAD}\n")
+    (tmp_path / "reference").mkdir()
+    (tmp_path / "reference" / "rates.csv").write_text(rates)
+    schema = CategorySchema(name="grants", handler="generic", fields=[
+        FieldSpec(name="id", generated=True),
+        FieldSpec(name="start_date", type="date", precision="year"),
+        FieldSpec(name="amount", type="number"),
+        FieldSpec(name="currency"),
+    ])
+    return GenericHandler(schema, _context(tmp_path))
+
+
+def test_a_category_with_amount_and_currency_derives_the_report_currency_amount(tmp_path):
+    handler = _money_handler(tmp_path)
+    assert handler.derived_fields() == ["amount_cad"]
+    assert handler.derive({"start_date": "2020", "amount": "1100", "currency": "USD"}) == {"amount_cad": "1450.00"}
+    assert handler.derive({"start_date": "2020", "amount": "500", "currency": ""}) == {"amount_cad": "500.00"}
+
+
+def test_an_amount_with_no_rate_yet_derives_nothing(tmp_path):
+    handler = _money_handler(tmp_path)
+    assert handler.derive({"start_date": "2024-03", "amount": "100", "currency": "USD"}) == {}
+    assert handler.derive({"start_date": "2024-03", "amount": "", "currency": "USD"}) == {}
+
+
+def test_a_category_without_amounts_derives_no_converted_field(tmp_path):
+    (tmp_path / "parco.yaml").write_text("currency: {default: CAD, report: CAD}\n")
+    handler = GenericHandler(_schema([]), _context(tmp_path))
+    assert handler.derived_fields() == []

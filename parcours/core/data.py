@@ -167,13 +167,17 @@ def run_select_query(data_dir: Path, sql: str) -> tuple[list[str], list[dict]]:
                 f"{statements[0].type} statement"
             )
 
+        money_views = _money_view_specs(data_dir)
+        if money_views:
+            _create_rates_table(connection, data_dir)
         for csv_path in sorted((data_dir / CATEGORY_ENTRIES_DIR).glob("*.csv")):
             category_name = csv_path.stem.replace('"', '""')
             escaped_path = str(csv_path).replace("'", "''")
-            connection.execute(
-                f'CREATE VIEW "{category_name}" AS '
-                f"SELECT * FROM read_csv_auto('{escaped_path}', ALL_VARCHAR=TRUE)"
-            )
+            source = f"read_csv_auto('{escaped_path}', ALL_VARCHAR=TRUE)"
+            if csv_path.stem in money_views:
+                connection.execute(f'CREATE VIEW "{category_name}" AS {_converted_select(source, *money_views[csv_path.stem])}')
+            else:
+                connection.execute(f'CREATE VIEW "{category_name}" AS SELECT * FROM {source}')
 
         try:
             result = connection.execute(sql)
@@ -185,6 +189,85 @@ def run_select_query(data_dir: Path, sql: str) -> tuple[list[str], list[dict]]:
         return columns, rows
     finally:
         connection.close()
+
+
+def _sql_literal(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+def _money_view_specs(data_dir: Path) -> dict[str, tuple[str, str, str, str]]:
+    """{category: (date field, default currency, report currency, column)}
+    for every category with an amount to convert (see SPECS.md, "Currency
+    conversion"). Empty when there's no report currency, or the schemas
+    can't be read — a query then just sees the plain CSV columns."""
+    from .rates import converted_field, default_currency, has_amount, report_currency
+    from .schema import load_all_schemas
+
+    report, column = report_currency(data_dir), converted_field(data_dir)
+    if not report:
+        return {}
+    try:
+        schemas = load_all_schemas(data_dir / "categories")
+    except Exception:
+        return {}
+    default = default_currency(data_dir) or report
+    return {
+        name: (schema.default_date_field(), default, report, column)
+        for name, schema in schemas.items()
+        if has_amount(schema) and schema.default_date_field() and schema.get_field(column) is None
+    }
+
+
+def _create_rates_table(connection, data_dir: Path) -> None:
+    from .rates import rates_csv_path
+
+    connection.execute('CREATE TABLE _parco_rates (month VARCHAR, "to" VARCHAR, rate DOUBLE)')
+    path = rates_csv_path(data_dir)
+    if path.is_file():
+        connection.execute(
+            "INSERT INTO _parco_rates SELECT month, \"to\", CAST(rate AS DOUBLE) "
+            "FROM read_csv_auto(?, ALL_VARCHAR=TRUE) WHERE \"from\" = 'EUR'", [str(path)],
+        )
+
+
+def _converted_select(source: str, date_field: str, default: str, report: str, column: str) -> str:
+    """The category's rows plus `column` (e.g. `amount_cad`): the amount
+    converted at its date's month (January for a year-only date) through
+    the EUR rates — the same rule as `rates.convert_row`, as a join."""
+    date_col = f'"{date_field}"'
+    rep = _sql_literal(report)
+    return f"""
+        WITH src AS (
+            SELECT *,
+                CASE WHEN length({date_col}) >= 7 THEN substr({date_col}, 1, 7)
+                     WHEN length({date_col}) = 4 THEN {date_col} || '-01' END AS _parco_month,
+                upper(COALESCE(NULLIF(trim(currency), ''), {_sql_literal(default)})) AS _parco_currency,
+                TRY_CAST(amount AS DOUBLE) AS _parco_amount
+            FROM {source}
+        )
+        SELECT src.* EXCLUDE (_parco_month, _parco_currency, _parco_amount),
+            CASE
+                WHEN _parco_amount IS NULL OR _parco_month IS NULL THEN NULL
+                WHEN _parco_currency = {rep} THEN _parco_amount
+                ELSE round(
+                    _parco_amount
+                    / (CASE WHEN _parco_currency = 'EUR' THEN 1.0 ELSE rate_from.rate END)
+                    * (CASE WHEN {rep} = 'EUR' THEN 1.0 ELSE rate_to.rate END), 2)
+            END AS "{column}"
+        FROM src
+        LEFT JOIN _parco_rates rate_from ON rate_from.month = _parco_month AND rate_from."to" = _parco_currency
+        LEFT JOIN _parco_rates rate_to ON rate_to.month = _parco_month AND rate_to."to" = {rep}
+    """
+
+
+def filter_rows(rows: list[dict], filters: dict[str, list[str]]) -> list[dict]:
+    """In-Python counterpart of `query_category_rows`' `filters`, for
+    fields that only exist once rows are merged with derived values (e.g.
+    a publication's `type`), so DuckDB can't filter on them."""
+    return [
+        row for row in rows
+        if all((row.get(name) or "") in values for name, values in filters.items())
+    ]
 
 
 def format_table(columns: list[str], rows: list[dict]) -> str:

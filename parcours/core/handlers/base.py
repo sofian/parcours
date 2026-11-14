@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
+from ..rates import RatesTable, convert_row, converted_field, has_amount, load_rates
+
 
 @dataclass
 class Match:
@@ -44,13 +46,34 @@ class CategoryHandler(ABC):
     def derived_fields(self) -> list[str]:
         """Names of the read-only fields `derive()` adds to a row — values
         computed from elsewhere (e.g. a citation export), never stored in
-        the CSV. `parco stats --by` accepts these alongside schema fields."""
-        return []
+        the CSV. `parco stats --by` accepts these alongside schema fields.
+        Every category with an `amount` and a `currency` gets the amount
+        in the report currency (e.g. `amount_cad`, see SPECS.md, "Currency
+        conversion"); a subclass adds its own fields to these."""
+        converted = self._converted_field()
+        return [converted] if converted else []
 
     def derive(self, row: dict) -> dict:
         """The `derived_fields()` values for one row; a field with no value
         for this row is left out."""
-        return {}
+        converted = self._converted_field()
+        if not converted:
+            return {}
+        value = convert_row(self.context.data_dir, self.schema, row, self._rates())
+        return {converted: f"{value:.2f}"} if value is not None else {}
+
+    def _converted_field(self) -> str | None:
+        return converted_field(self.context.data_dir) if has_amount(self.schema) else None
+
+    def _rates(self) -> RatesTable:
+        if getattr(self, "_rates_table", None) is None:
+            self._rates_table = load_rates(self.context.data_dir)
+        return self._rates_table
+
+    def derived_values(self, name: str) -> list[str]:
+        """The values a derived field is expected to take, for completion
+        and `parco schema` — empty when they can't be known in advance."""
+        return []
 
     @abstractmethod
     def find_matches(self, entry: dict, existing: list[dict]) -> list[Match]:

@@ -7,6 +7,7 @@ from pathlib import Path
 from .data import load_category_rows
 from .handlers import load_handler
 from .handlers.base import HandlerContext
+from .rates import RatesTable, convert_row, has_amount, load_rates, report_currency, row_conversion
 from .schema import CategorySchema, load_all_schemas
 from .translations import TranslationsTable, load_translations, translations_csv_path
 from .validation import LintIssue, validate_common
@@ -81,6 +82,22 @@ def _check_title_links(
     return issues
 
 
+def _check_exchange_rate(data_dir: Path, schema: CategorySchema, row: dict, rates: RatesTable) -> list[LintIssue]:
+    """Warns about an amount that can't be converted to the report currency
+    for lack of a rate. Never fetches: lint stays network-free (see SPECS.md,
+    "Currency conversion")."""
+    conversion = row_conversion(data_dir, schema, row)
+    if conversion is None or convert_row(data_dir, schema, row, rates) is not None:
+        return []
+    _, currency, month = conversion
+    return [LintIssue(
+        schema.name, row.get("id"), "amount",
+        f"no exchange rate yet for {currency} → {report_currency(data_dir)} in {month} "
+        "(`parco refresh rates` fetches new months; a month still running has none)",
+        severity="warning",
+    )]
+
+
 def run_lint(data_dir: Path, category_filter: str | None = None) -> list[LintIssue]:
     issues: list[LintIssue] = []
 
@@ -95,6 +112,7 @@ def run_lint(data_dir: Path, category_filter: str | None = None) -> list[LintIss
                 f"translations.csv id '{entry.id}' (category '{entry.category}') is missing a translation",
             ))
 
+        rates = load_rates(data_dir)
         linked = {f.titles_in for schema in schemas.values() for f in schema.fields if f.titles_in}
         titles = {name: _known_titles(data_dir, schemas[name]) for name in linked}
 
@@ -112,6 +130,8 @@ def run_lint(data_dir: Path, category_filter: str | None = None) -> list[LintIss
                 issues.extend(handler.validate(row))
                 issues.extend(_check_glossary_fields(schema, row, translations))
                 issues.extend(_check_title_links(schema, row, titles))
+                if has_amount(schema):
+                    issues.extend(_check_exchange_rate(data_dir, schema, row, rates))
     except (VocabError, FileNotFoundError, KeyError) as exc:
         raise ConfigError(f"Config error: {exc}") from exc
 
