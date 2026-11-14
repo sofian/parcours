@@ -91,7 +91,7 @@ def test_schema_for_publications_includes_the_derived_type_field(tmp_path, monke
     assert result.exit_code == 0, result.stdout
     type_line = next(line for line in result.stdout.splitlines() if line.startswith("type"))
     assert "derived" in type_line
-    assert "--by only" in type_line
+    assert "journal-article" in type_line
 
 
 def test_schema_json_output(tmp_path, monkeypatch):
@@ -240,3 +240,14 @@ def test_completion_works_end_to_end_through_the_shell_protocol(tmp_path, monkey
     )
 
     assert "grants" in result.stdout
+
+
+def test_complete_filter_offers_derived_fields_and_their_values(tmp_path, monkeypatch):
+    monkeypatch.chdir(_setup_data_repo(tmp_path))
+    assert complete_filter(_ctx("publications"), "ty") == ["type="]
+    assert complete_filter(_ctx("publications"), "type=") == ["type=journal-article"]
+
+
+def test_complete_field_offers_derived_fields_for_order_by(tmp_path, monkeypatch):
+    monkeypatch.chdir(_setup_data_repo(tmp_path))
+    assert complete_field(_ctx("publications"), "ty") == ["type"]

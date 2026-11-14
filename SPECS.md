@@ -104,10 +104,10 @@ plus CV-specific fields the export doesn't track.
   in vocab.yaml (draft) — and determines what's CV-ready vs. in-progress.
 - **Explicitly out of scope for v1:** cross-references/foreign keys,
   CRediT contributor roles, media/image attachments.
-- **Categories (v1):** nineteen — publications, grants, artworks,
+- **Categories (v1):** twenty — publications, grants, artworks,
   students, teaching, service, outreach, presentations, press, review,
   catalog, education, positions, recognitions, exhibitions, curatorship,
-  residencies, software, skills. All drafted (see Category schemas);
+  events, residencies, software, skills. All drafted (see Category schemas);
   each category's schema is a config file, not code.
 - **Data repo discovery:** `parco` operates on a data repo separate from
   the code repo. It searches upward from the current directory for a
@@ -555,8 +555,7 @@ fields:
   - {name: weight,   type: int}                             # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: citekey,  required: true}                        # must resolve in the export
   - {name: status,   required: true, vocab: publication_status}
-  - {name: refereed, type: bool}
-  - {name: invited,  type: bool}
+  - {name: selection, vocab: selection}                    # invited / refereed — blank = neither
   - {name: featured, type: bool}                            # "selected publications"
   - {name: note_en,  type: text}                            # e.g. "Best paper award"
   - {name: note_fr,  type: text}
@@ -587,8 +586,24 @@ fields:
   citekey with the same DOI as an existing row → `duplicate` (usually a
   doubled Zotero item); fuzzy title + same year → `duplicate` (weaker
   secondary signal).
+- `selection` (shared vocab with `presentations` and `events`) records
+  how the work got in: `invited` (an editor asked for it), `refereed`
+  (peer-reviewed or juried), or `organized` (a volume you or your
+  organization edited); blank means neither (a magazine piece) or not
+  yet decided.
+  It replaced two booleans, `refereed` and `invited`, which allowed a
+  both-true combination no CV uses — a real data set had three ordinary
+  refereed conference papers flagged invited too. The rare invited paper
+  that is still peer-reviewed (a special issue) takes `refereed`, the
+  stronger claim.
+- **Import:** CCV's `Refereed?` = Yes → `refereed`, `Invited?` = Yes →
+  `invited`. Only conference publications carry both fields (journals,
+  books and chapters have no `Invited?`). Both Yes → `refereed` plus an
+  import note naming the citekey to check — a real export had 4 of 9
+  conference papers marked both, all ordinary refereed papers. Both No →
+  blank plus a note. A lone No, or nothing, stays blank silently.
 - **Wizard:** `add publication` lists exported items not yet in the CSV
-  for you to pick, then asks for status and the flags. It never asks you
+  for you to pick, then asks for status, selection and the flags. It never asks you
   to type a title.
 
 ### grants (handler: generic)
@@ -887,12 +902,14 @@ fields:
   - {name: title_fr}                                                    # usually only one filled
   - {name: event_en}
   - {name: event_fr}                                                    # Conference / Event Name — usually only one filled (e.g. "Colloque ACFAS" has no English name)
+  - {name: venue,     glossary: organization}                           # hosting institution, e.g. "Goethe-Institut"
   - {name: city,      required: true, glossary: city}                                        # e.g. "The Hague"
   - {name: country,   required: true, required_unless: {city: Online}, glossary: country}                                     # e.g. "Netherlands" — pre-populated in translations.csv at `init`, see Translations
-  - {name: invited,   type: bool}
-  - {name: keynote,   type: bool}
-  - {name: format,    vocab: presentation_format}                     # talk / panel / round-table / workshop / poster / special-session
-  - {name: date,      type: date, precision: year, required: true}      # a year is enough; add month/day when known
+  - {name: selection, vocab: selection}                               # invited / refereed — blank = neither
+  - {name: role,      vocab: presentation_role}                       # speaker / organizer / moderator / facilitator
+  - {name: format,    vocab: presentation_format}                     # talk / keynote / panel / round-table / workshop / poster
+  - {name: start_date, type: date, precision: year, required: true}     # a year is enough; add month/day when known
+  - {name: end_date,  type: date, precision: year}                     # multi-day events only; blank = a single day
   - {name: description_en}
   - {name: description_fr}
   - {name: co_presenters,   type: person_list}                            # "Last, First; Last, First"
@@ -900,11 +917,17 @@ fields:
 require_one_of:
   - [event_en, event_fr]                                               # title is optional: a panel/festival may only have an event name
 dedup:
-  - when: [{fuzzy: [title_en, title_fr]}, {same_year: date}]
+  - when: [{fuzzy: [title_en, title_fr]}, {same_year: start_date}]
     as: duplicate
 ```
 
-- `date`'s `precision: year` — a floor, not a ceiling (see Category
+- `start_date` + optional `end_date` (was a single `date`), named like
+  `exhibitions`/`curatorship`. A workshop or symposium can run over
+  several days; a blank `end_date` means a single day, never "ongoing"
+  — the starter view maps `end_date: "{end_date|start_date}"`, and
+  `build` shows any range whose start equals its end as one date.
+  CCV records only a year, so import leaves `end_date` blank.
+- `start_date`'s `precision: year` — a floor, not a ceiling (see Category
   schemas above), so a month or full day is still fine when known. It
   was `month` (matching `grants.start_date`) until a real import: CCV's
   own `Presentation Year` is year-only and a real LaTeX CV dates talks by
@@ -945,10 +968,58 @@ dedup:
   separator left dangling by a blank field.
 - `format` records what kind of session it was — a real CV tags
   nearly every entry this way ("Panel", "Round table", "Workshop"…),
-  and it has no CCV equivalent, so import leaves it blank. A keynote is
-  a `talk` with `keynote: true` rather than its own format value, and
-  a lecture or contributed paper is also just a `talk`. Moderators and
-  organizers, when worth recording, go in `description_en`/`_fr`.
+  and it has no CCV equivalent, so import leaves it blank, except that
+  CCV's `Keynote?` = Yes imports as `format: keynote`. A keynote was
+  first a `keynote: true` flag beside `format`, dropped because it only
+  ever applied to talks. A lecture or contributed paper is just a
+  `talk`. `special-session` was dropped from the list: it described who
+  organized the session, not what kind it was, so it migrates to
+  `format: panel` (or `workshop`) with `role: organizer`.
+- `format`, `selection` and `role` answer three separate questions, the
+  way academic CVs (and tenure files especially) separate them: what
+  kind of session it was, how you got on the programme, and what you did
+  there. Two booleans for selection, or role notes in a description,
+  can't be filtered into the usual sections ("Invited talks", "Refereed
+  presentations", "Sessions organized", "Workshops given").
+- `selection` (shared vocab with `publications` and `events`): `invited`
+  — the organizers asked you; `refereed` — selected through a call with
+  peer review or a jury; `organized` — your own or your organization's
+  event, so nobody outside selected you (a round table at a symposium
+  your network put on, even if you didn't organize that session); blank
+  — neither (an open hackerspace evening), or not yet decided. Without
+  `organized`, a talk at your own event could only be blank, which a
+  tenure file can't tell from "not reviewed yet". It is named for what
+  happened (the event was organized from inside), not for your part in
+  it — that's `role`. Other names considered: `own-event`, `in-house`,
+  `self-programmed`, `affiliated`, `hosted`.
+  **Nested events:** `selection` follows the first outside gatekeeper.
+  A colloquium your organization got accepted through a congress's call
+  (a research network's colloquium at a national congress) makes a round table
+  inside it `refereed`; a round table at a symposium your organization
+  put on itself is `organized`. It replaced an `invited` boolean whose `false` mostly
+  marked panels proposed through a call, i.e. refereed. Import maps
+  CCV's `Invited?` = Yes to `invited` (same rule as `publications`,
+  but CCV presentations have no `Refereed?`); `No` stays blank, since
+  it can't tell refereed from neither. "Contributed" (submitted, lightly
+  reviewed) was considered and left out: it's a sciences term that
+  blurs into `refereed` in arts and humanities CVs.
+- `role`: `speaker` (talk, panelist, round-table participant),
+  `organizer` (proposed or organized the session *and* took part),
+  `moderator` (moderated or chaired), `facilitator` (led a workshop).
+  One value, not a list — organizing and speaking is the common case, so
+  `organizer` implies taking part. `role` describes the session the row
+  is about, never the enclosing event: speaking on a panel you didn't
+  organize, at a symposium you did, is `speaker` here plus an `events`
+  row for the symposium. Organizing a whole event — whether or not you
+  spoke — goes in `events`; a session you organized and spoke in stays
+  here as `organizer`, so it isn't recorded twice. A workshop you
+  taught (rather than a conference workshop session) can stay here as
+  `format: workshop, role: facilitator` or move to `teaching`/`outreach`
+  — a case-by-case call. Not printed by the starter view; profiles
+  filter on `selection`/`role`. CCV has no source, so import leaves it
+  blank.
+- `venue` (optional, `glossary: organization`, as on `exhibitions`) is
+  the hosting institution, when it's worth naming beside the event.
 - `Competitive?` is dropped — blank in 44 of 45 reference records.
 - `Main Audience` (CCV's `researcher`/`knowledge-user`/`general-public`
   list) is dropped — not tracked here.
@@ -1300,6 +1371,65 @@ dedup:
     as: duplicate
 ```
 
+### events (handler: generic)
+
+Events you organized — conferences, symposia, colloquia, study days,
+seminar series — related to `presentations` the way `curatorship` is to
+`exhibitions`: a separate table for when you're credited as organizer
+rather than as presenter.
+
+```yaml
+name: events
+handler: generic
+fields:
+  - {name: id,            generated: true}
+  - {name: weight,        type: int}                                # optional; higher = appears earlier, refines/overrides date-based ordering
+  - {name: title_en}
+  - {name: title_fr}                                                # the event's own name — usually only one filled
+  - {name: event_en}
+  - {name: event_fr}                                                # enclosing event, if any (e.g. a colloquium inside a congress)
+  - {name: format,        vocab: event_format}                      # conference / symposium / colloquium / study-day / workshop / seminar-series / festival
+  - {name: organization,  glossary: organization}                   # who officially organized it, e.g. a research centre or network
+  - {name: role,          glossary: role}                           # free text — your part, e.g. "Co-organizer, as co-director"
+  - {name: selection,     vocab: selection}                         # refereed when accepted through a call; organized when nobody outside selected it
+  - {name: venue,         glossary: organization}
+  - {name: city,          required: true, glossary: city}
+  - {name: country,       required: true, required_unless: {city: Online}, glossary: country}
+  - {name: start_date,    type: date, precision: year, required: true}
+  - {name: end_date,      type: date, precision: year}              # multi-day events; blank = a single day
+  - {name: co_organizers, type: person_list}                        # "Last, First; Last, First"
+  - {name: description_en}
+  - {name: description_fr}
+  - {name: url}
+  - {name: comment,       type: text}
+require_one_of:
+  - [title_en, title_fr]
+dedup:
+  - when: [{fuzzy: [title_en, title_fr]}, {same_year: start_date}]
+    as: duplicate
+```
+
+- Added after the v1 design was otherwise complete, when sorting real
+  presentations into invited/refereed showed that organizing an event
+  had nowhere to go: `service` (type / role / organization / dates /
+  detail) has no event name, place, URL or co-organizers, and
+  `presentations`' `role: organizer` means you also took part.
+- `organization` is who officially organized it and `role` your part in
+  that, since the two often differ: a symposium organized by a research
+  network you co-direct, programme built with a coordinator and a
+  scientific committee, is `organization: <the network>`, `role: Co-director`.
+- `selection` uses the shared vocab: `refereed` when the event itself
+  went through a call (a colloquium accepted by a congress), `organized`
+  when nobody outside selected it. Same nested rule as `presentations`.
+- Scope: whole events only. A panel or session you organized and spoke
+  in stays in `presentations` (`role: organizer`); serving on a
+  scientific or programme committee stays in `service` (`committee`).
+- Speaking at an event you organized is two rows — one here, one in
+  `presentations` — with no link between them (no cross-references in
+  v1); a CV lists them in separate sections anyway.
+- CCV has an "Event Administration" section that would map here; the
+  reference export has no such records, so there is no importer yet.
+
 ### residencies (handler: generic)
 
 No CCV equivalent. Simpler than `exhibitions` — every LaTeX entry is
@@ -1444,12 +1574,35 @@ Amounts can be converted to a reporting currency, mainly for statistics.
 - **Convention:** a grant is converted at the monthly rate for its
   `start_date` month (always defined, since `start_date` is required; a
   year-only start is read as January, per the partial-date rule under
-  Category schemas). One rate per grant; the amount is not spread across
-  the term.
+  Category schemas). One rate per grant, even over a multi-year term:
+  `stats` spreads the converted amount across the years (see Stats),
+  never re-converting each year's share at that year's rate.
 - **Lookup:** a core `convert(amount, from, to, month)` function, plus a
   derived `amount_<report>` column (e.g. `amount_cad`) in the `grants`
   view, computed by joining on (currency, month) in DuckDB. Like the
   Zotero join, this is a join with reference data, not between tables.
+- **Implementation:** `core/rates.py`.
+  - `rates.csv` keeps every ECB currency, not just those in use (about
+    10,000 rows for 1999 onward), so a new currency never needs a
+    refetch; rates are written with 6 significant digits.
+  - A month counts as complete once the ECB file has a later date, so
+    the month still running is never averaged.
+  - Which categories convert is decided by the schema (an `amount` plus
+    a `currency` field), never by category name; the base
+    `CategoryHandler` derives `amount_<report>` for them, so `stats`,
+    `--filter`, `parco schema` and completion see it like any derived
+    field. `parco query` gets the same column from a DuckDB join on
+    (month, currency) against the rates; a test checks both paths agree.
+  - On-demand fetching only happens for **complete** months still
+    missing a rate, so a grant starting this month doesn't trigger a
+    download on every command; `query` only fetches when the SQL names
+    the converted column. Notices go to stderr, keeping `query --format
+    csv/json` output clean.
+  - The auto-commit (`Updated exchange rates`) touches only
+    `reference/rates.csv`, and is skipped when that file already had
+    uncommitted changes (the rows are still written), or when the data
+    dir isn't a git repo.
+  - `build` doesn't fetch or expose converted amounts yet.
 - **Missing rates:** the converted value is blank (NULL) and `parco lint`
   warns — surfaced at the sync lint gate. Nothing is guessed or
   estimated; it resolves automatically next time a rate-needing command
@@ -1553,7 +1706,7 @@ Amounts can be converted to a reporting currency, mainly for statistics.
 
 ## vocab.yaml (draft)
 
-Compiled from every `vocab:` reference across the 19 category schemas.
+Compiled from every `vocab:` reference across the 20 category schemas.
 Two lists were found to disagree between two schemas that are meant to
 share them (`degree_type`, `degree_status` — `students` vs. `education`
 had drifted to slightly different comment text over the course of
@@ -1571,7 +1724,10 @@ grant_status: [submitted, awarded, declined]
 artwork_role: [author, collaborator]
 artwork_status: [in-progress, completed]
 
-presentation_format: [talk, panel, round-table, workshop, poster, special-session]
+presentation_format: [talk, keynote, panel, round-table, workshop, poster]
+presentation_role: [speaker, organizer, moderator, facilitator]
+selection: [invited, refereed, organized]                        # shared: publications, presentations, events
+event_format: [conference, symposium, colloquium, study-day, workshop, seminar-series, festival]
 exhibition_format: [exhibition, showcase, performance]
 
 student_role: [principal-supervisor, co-supervisor]
@@ -1616,6 +1772,8 @@ Notes on values not directly lifted from a CCV `lov` list:
   later (e.g. `casual`) is a one-line change, not a schema change.
 - `presentation_format` has no CCV source; it's lifted from the
   session types a real LaTeX CV uses (see `presentations`).
+  `presentation_role` has no CCV source either; `selection` is fed by
+  CCV's `Invited?` (see `presentations`/`publications`).
 - `recognition_type`'s `prize` collapses CCV's own `"Prize / Award"`
   label to one slug.
 - `service_type`'s `manuscript-review` and `committee`'s `program-development`
@@ -1869,12 +2027,13 @@ Entry type per category:
 | teaching | `ExperienceEntry` | company=organization, position=course_label+title; start/end = first and last month of the offering |
 | service | `ExperienceEntry` | company=organization, position=role; highlights: type, detail |
 | outreach | `ExperienceEntry` | company=organization, position=role; summary=description (no highlights) |
-| presentations | `NormalEntry` | single `date`; summary=event; highlights: invited/keynote |
+| presentations | `NormalEntry` | `start_date`, `end_date` falling back to `start_date`; summary=event; highlights: venue, city, country |
 | press | `NormalEntry` | name=zotero_title, date=zotero_date; highlights: zotero_author_text, zotero_outlet, program |
 | education | `EducationEntry` | institution=organization, area=specialization, degree=degree_name; summary=thesis_title; highlights: advisor, note |
 | positions | `ExperienceEntry` | company=organization, position=title; highlights: unit, parent_unit, position_status |
 | recognitions | `NormalEntry` | highlights: organization, amount+currency, description |
 | exhibitions, curatorship | `NormalEntry` | highlights: event, venue, curator |
+| events | `NormalEntry` | `start_date`, `end_date` falling back to `start_date`; location; highlights: event, organization, co-organizers |
 | residencies | `NormalEntry` | name=organization; no highlights needed |
 | software | `NormalEntry` | summary=description; highlights: role, url |
 | skills | `OneLineEntry` or `TextEntry` | **the one exception — see below** |
@@ -2199,7 +2358,7 @@ for:
 **What gets written**, all folded into one `git init` + one commit
 ("Initialized parco data repo"):
 - `parco.yaml` (the repo marker + `currency` config)
-- all 19 categories, always, regardless of which you'll actually use:
+- all 20 categories, always, regardless of which you'll actually use:
   an empty (header-only) CSV under `entries/<name>.csv` plus a
   `categories/<name>.yaml` schema for each — an unused category costs
   nothing: `lint` has nothing to flag on an empty category, though
@@ -2284,7 +2443,7 @@ etc., others disabled), writing to `meta.output`'s resolved filename.
 
 `init`'s design is now complete too — see CLI's "Init": a wizard
 (name, one identity variant, language(s), currency) that scaffolds a
-fresh repo (`parco.yaml`, all 19 categories, `vocab.yaml`,
+fresh repo (`parco.yaml`, all 20 categories, `vocab.yaml`,
 `translations.csv`, `views.yaml`, `identity.yaml`, `profiles/`) and
 `git init`s it. It needs new bundled starter content that doesn't
 exist as real files yet — `starter_config/categories/*.yaml` (19),
@@ -2318,7 +2477,7 @@ schema/handler awareness to resolve a citekey against.
 
 ### Stats
 ```
-parco stats <category> [--by <field>] [filtering options — see Filtering, below]
+parco stats <category> [--by <field>] [--of <field> [--stat <name>]... [--per year] [--no-spread]] [filtering options — see Filtering, below]
 ```
 Without `--by`, prints just the number of entries that survive the
 filters (`Total: 43`). With it, one `value: count` line per group,
@@ -2326,7 +2485,7 @@ ending with the same `Total:` line; `--by year` also prints a
 `(no date): N` line for rows without a usable date, so the groups
 always add up to the total.
 Positional `<category>`, matching `list`/`add`/`edit`/`delete` (not a
-`--type` flag). Count-only: `SELECT <field>, COUNT(*) ... GROUP BY
+`--type` flag). Counting is `SELECT <field>, COUNT(*) ... GROUP BY
 <field> ORDER BY <field>` against the named category, applied *after*
 whichever filtering options are given — `--by` aggregates whatever
 subset of rows survives the filters, not the whole table (e.g. `parco
@@ -2347,11 +2506,64 @@ derived fields (`CategoryHandler.derived_fields()` / `derive(row)`),
 merged into the filtered rows before counting — currently just
 `publications`' `type` from `type_map`, so `parco stats publications
 --by type` gives counts per journal article, book chapter, etc. (rows
-whose citekey doesn't resolve count under `(blank)`). **No dollar-amount aggregation in this first cut** —
-summing `grants.amount` across mixed currencies would be silently
-misleading with no `rates.csv` conversion in place yet (see Currency
-conversion); `stats` waits for that to exist as its own piece of work
-rather than guessing or warning its way around it.
+whose citekey doesn't resolve count under `(blank)`). It also accepts
+the converted amount every category with `amount` + `currency` gets
+(e.g. `amount_ca**Statistics on a number field.** `--of <field>` names a number field
+(`type: number`/`int`) or the converted `amount_<report>`; `--stat`
+(repeatable) picks what to compute on it: `sum`, `mean`, `median`,
+`min`, `max`, `stddev` (sample, n−1), or `all`. With `--of` and no
+`--stat`, it's `sum`; `--sum <field>` is shorthand for `--of <field>
+--stat sum`. Rows with no value are left out of every statistic (never
+read as 0) and counted on their own line: `Sum of amount_cad:
+1,284,500.00`, `Mean of amount_cad: 42,816.67`, then `(4 entries with
+no amount_cad, not counted)`. A statistic undefined for the values at
+hand (anything on none, a standard deviation on one) prints as `—`.
+With `--by`, each group line ends with its own statistics, `(amount_cad
+sum: 1,500.00, mean: 750.00)`, plus `; N without` when some of the
+group's rows have no value, or `(no amount_cad)` for a group with none
+at all, so a missing amount never looks like a real zero. Summing a raw
+`amount` mixes currencies unless a `--filter currency=…` narrows it,
+which is why the converted field exists: `parco stats grants --filter
+role=pi --filter status=awarded --by funder --of amount_cad --stat sum
+--stat mean`. When a statistic or a group needs the converted field,
+`stats` fetches missing rates first and prints a notice listing any
+amount still unconverted (see Currency conversion).
+
+**`--per year`** totals the `--of` field per year of the category's
+date field first, then computes the statistics across those yearly
+totals ("on average, $195k a year"), so its default statistic is `mean`.
+A year with no value counts as 0 — leaving empty years out would
+inflate every average — which makes the span explicit: the years of
+`--after`/`--before` when given, otherwise the first through the last
+year that has a value, printed as `Per year, 2015–2025 (11 years; a
+year with no amount_cad counts as 0):`. Combined with `--by`, every
+group is zero-filled over that same shared span, so groups stay
+comparable.
+
+**Spreading** (the default whenever the category has a `start_date` to
+`end_date` range; `--no-spread` turns it off, `--spread` on a category
+without that range is an error) divides each `--of` value across the
+years from its start to its end, in proportion to the days falling in
+each year, so a $300k three-year grant counts as about $100k a year
+instead of $300k in its first — usually what a per-year figure means,
+since that's how the money is paid out. Partial dates read as their
+widest span (`2020-09`–`2022-08` is 4/24, 12/24 and 8/24); a row with no
+usable end date (blank, or before its start) keeps its whole value in
+its start year, with a notice counting those rows, since stretching a
+fixed amount up to today would make the figure drift over time.
+Spreading changes three things: `--by year` puts each share in its own
+year, and a year's count becomes the entries active that year, marked
+on the line (`2021: 10 active (amount_cad sum: …)`) since such counts
+needn't add up to the total; `--per year` totals the shares; and
+`--after`/`--before` keep every entry whose dates overlap them,
+counting only the share inside them, rather than comparing the start
+date alone. Without `--by year` or `--per year` and without bounds,
+spreading leaves every value whole. It only applies with `--of`:
+counting alone (`stats grants --by year`) still counts each entry in
+its start year.
+
+ed (see Currency
+conversion).
 
 ### Schema (discovering categories and fields)
 ```
@@ -2365,8 +2577,9 @@ For each field it shows the type; whether it's required (`yes`,
 allowed values (vocab name and values, glossary category, `true, false`
 for a bool, the date precision floor); and notes for the special cases:
 the category's date field (the one `--by year`/`--after`/`--before`
-use) and handler-derived fields such as `publications`' `type` (usable
-only with `stats --by`). It ends with any `require_one_of` groups and
+use) and handler-derived fields such as `publications`' `type` (listed
+with their expected values from `derived_values()`; usable with
+`--filter`, `--order-by` and `--by`, but not settable). It ends with any `require_one_of` groups and
 the fields `--search` skips. The structured description comes from
 `core/describe.py` (`describe_category`, `category_summaries`), the one
 source shared by the three other discoverability aids below:
@@ -2420,6 +2633,15 @@ be pure duplication.
   together — matching `views.yaml`'s existing `filter: {field: [...]}`
   shape exactly, since a CLI flag here is just a more ad-hoc way to
   write the same thing a profile section already writes declaratively.
+  A filter on a handler-derived field (`--filter type=book` on
+  `publications`) can't run in SQL, since the value isn't in the CSV:
+  the stored-field filters run first, then the handler's `derive(row)`
+  fills in the derived values and `core/data.py`'s `filter_rows` applies
+  the rest with the same OR/AND rules. `list --order-by` accepts derived
+  fields the same way, and the summary line shows the derived fields
+  used. The handler is only loaded when a named field isn't a schema
+  field, since that can mean reading a large citation export. (Profile
+  `filter:` keys in `build` don't support derived fields yet.)
 - **`--after`/`--before`** are new: `query_category_rows` currently
   only supports exact-match `IN (...)`, not range comparison, so this
   needs a real (small) addition — a `>=`/`<=` clause against whichever
@@ -2795,7 +3017,7 @@ parco sync --non-interactive   # never wait for input; proceeds automatically pa
 
 ## Design status
 
-All schema and config design for v1 is complete: nineteen category
+All schema and config design for v1 is complete: twenty category
 schemas (see Category schemas), `vocab.yaml` (draft), `views.yaml`
 (draft), and `identity.yaml` (see Identity / personal-info config) are
 all drafted, cross-checked against a real CCV export and the user's own
@@ -2828,8 +3050,8 @@ CLI's "Query", "Stats", "Filtering", and "Data entry" (`--format
 citation`), and "Citation formatting": `query` is a SELECT-only DuckDB
 passthrough with `table`/`csv`/`json` output; `stats` takes a
 positional `<category>` (not `--type`, matching `list`/`add`/`edit`/
-`delete`) and is count-only with a `--by year` special case, dollar
-aggregation deferred to whenever currency conversion exists; `list` and
+`delete`) and counts with a `--by year` special case, plus statistics
+on a number field (`--of`/`--stat`/`--per year`, see Stats); `list` and
 `stats` share one filtering vocabulary (`--search`/`--filter
 field=value`/`--after`/`--before`) rather than each inventing their
 own, since `list` is really just a query that prints rows instead of
@@ -2861,7 +3083,7 @@ category mapping at all are skipped and reported, never imported.
 `query`/`stats`/`list --format citation`'s implementation is now
 complete too: `query` is a SELECT-only passthrough (validated with
 DuckDB's own statement parser, not a regex) with `table`/`csv`/`json`
-output; `stats` is count-only, sharing `list`'s `--search`/`--filter`/
+output; `stats` counts (and computes statistics on a number field), sharing `list`'s `--search`/`--filter`/
 `--after`/`--before` filtering, with the `--by year` special case
 (applicable only to categories with a real local date field — see
 Stats); and citation formatting is `list --format citation`, rendering

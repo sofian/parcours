@@ -72,11 +72,14 @@ def test_a_generated_field_cannot_be_set_by_add_or_edit():
     assert not any(u.startswith("add/edit") for u in _field(info, "id").usages)
 
 
-def test_derived_fields_are_appended_and_only_usable_with_by():
-    info = describe_category(_schema(), vocab={}, derived_fields=["type"])
+def test_derived_fields_are_appended_and_usable_except_in_add_edit():
+    info = describe_category(
+        _schema(), vocab={}, derived_fields=["type"], derived_values={"type": ["book", "book-chapter"]},
+    )
     derived = _field(info, "type")
     assert derived.derived is True
-    assert derived.usages == ["--by"]
+    assert derived.usages == ["--filter", "--order-by", "--by"]
+    assert derived.values == ["book", "book-chapter"]
     assert info.fields[-1] is derived
 
 

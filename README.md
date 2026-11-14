@@ -80,6 +80,11 @@ parco query "SELECT status, count(*) FROM grants GROUP BY status"
 parco stats publications            # just the total
 parco stats grants --by year
 parco stats publications --by type  # journal articles, book chapters, … (from Zotero via type_map)
+parco stats grants --filter role=pi --by funder --sum amount_cad   # totals converted to the report currency
+parco stats grants --of amount_cad --stat mean --stat median      # also min, max, stddev, or --stat all
+parco stats grants --of amount_cad --per year --after 2015       # average funding per year, empty years as 0
+parco stats grants --of amount_cad --per year --no-spread        # each grant whole in its start year (spread is the default)
+parco refresh rates                 # fetch new monthly ECB exchange rates (also done on demand)
 parco list publications --format citation --style apa
 parco list exhibitions --format text      # one readable line per entry, through views.yaml
 ```
@@ -90,7 +95,6 @@ parco list exhibitions --format text      # one readable line per entry, through
 
 ```bash
 parco refresh zotero --collection "CV"
-parco refresh rates
 parco import ccv --file export.xml --dry-run
 parco sync
 ```
@@ -102,7 +106,7 @@ Your data lives in a **separate, private repository** (grant amounts and student
 | File | Purpose |
 |------|---------|
 | `parco.yaml` | Marker file: `parco` finds your data by searching upward from the current directory for it (falling back to `~/.config/parco/config.yaml`; `--data-dir` / `PARCO_DATA_DIR` override) |
-| `categories/*.yaml` | One schema per category — all 19: publications, grants, artworks, students, teaching, service, outreach, presentations, press, review, catalog, education, positions, recognitions, exhibitions, curatorship, residencies, software, skills |
+| `categories/*.yaml` | One schema per category — all 20: publications, grants, artworks, students, teaching, service, outreach, presentations, press, review, catalog, education, positions, recognitions, exhibitions, curatorship, events, residencies, software, skills |
 | `entries/*.csv` (one per category) | The actual entries, one row per record |
 | `vocab.yaml` | Controlled vocabularies (publication type, grant role, …), enforced on write and by `parco lint` |
 | `entries/translations.csv` | Translations (`id, category, en, fr`) for section titles and content glossaries (e.g. place names) |

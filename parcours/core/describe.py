@@ -60,7 +60,10 @@ def _usages(schema: CategorySchema, spec) -> list[str]:
 
 
 def describe_category(
-    schema: CategorySchema, vocab: dict[str, list[str]], derived_fields: list[str] = (),
+    schema: CategorySchema,
+    vocab: dict[str, list[str]],
+    derived_fields: list[str] = (),
+    derived_values: dict[str, list[str]] | None = None,
 ) -> CategoryInfo:
     fields = [
         FieldInfo(
@@ -79,7 +82,10 @@ def describe_category(
     ]
     for name in derived_fields:
         if schema.get_field(name) is None:
-            fields.append(FieldInfo(name=name, derived=True, usages=["--by"]))
+            fields.append(FieldInfo(
+                name=name, derived=True, values=list((derived_values or {}).get(name, [])),
+                usages=["--filter", "--order-by", "--by"],
+            ))
 
     return CategoryInfo(
         name=schema.name,

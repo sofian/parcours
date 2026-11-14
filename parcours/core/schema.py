@@ -104,6 +104,13 @@ class CategorySchema:
             return "date"
         return None
 
+    def end_date_field(self) -> str | None:
+        """`end_date` when the category's date is a `start_date` range,
+        the end `stats --spread` spreads an amount up to; else None."""
+        if self.default_date_field() == "start_date" and "end_date" in self.field_names():
+            return "end_date"
+        return None
+
 
 def load_category_schema(path: Path) -> CategorySchema:
     with open(path, "r", encoding="utf-8") as fh:

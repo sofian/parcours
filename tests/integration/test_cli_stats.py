@@ -285,3 +285,26 @@ def test_stats_by_year_counts_undated_rows_separately(tmp_path, monkeypatch):
 
     assert "(no date): 1" in result.stdout
     assert result.stdout.splitlines()[-1] == "Total: 4"
+
+
+def test_stats_filters_on_a_derived_field(tmp_path, monkeypatch):
+    repo = _setup_publications_repo(tmp_path)
+    monkeypatch.chdir(repo)
+
+    result = runner.invoke(app, ["stats", "publications", "--filter", "type=journal-article"])
+
+    assert result.exit_code == 0, result.stdout
+    assert result.stdout.strip() == "Total: 2"
+
+
+def test_stats_combines_derived_and_stored_filters(tmp_path, monkeypatch):
+    repo = _setup_publications_repo(tmp_path)
+    monkeypatch.chdir(repo)
+
+    result = runner.invoke(
+        app, ["stats", "publications", "--by", "status", "--filter", "type=journal-article", "--filter", "status=published"],
+    )
+
+    assert result.exit_code == 0, result.stdout
+    assert "published: 1" in result.stdout
+    assert "submitted" not in result.stdout

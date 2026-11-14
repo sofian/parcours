@@ -306,3 +306,10 @@ def test_derive_leaves_type_out_for_an_unresolved_citekey(tmp_path):
     json_path = _write_csl_json(tmp_path, [])
     handler = PublicationsHandler(_schema_with_type_map(json_path), HandlerContext(data_dir=tmp_path))
     assert handler.derive({"citekey": "missing"}) == {}
+
+
+def test_derived_values_are_the_mapped_cv_types(tmp_path):
+    json_path = _write_csl_json(tmp_path, [])
+    handler = PublicationsHandler(_schema_with_type_map(json_path), HandlerContext(data_dir=tmp_path))
+    assert handler.derived_values("type") == ["book-chapter", "journal-article"]
+    assert handler.derived_values("other") == []

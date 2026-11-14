@@ -17,6 +17,7 @@ from ..core.commit import commit_pending
 from ..core.data import (
     NotASelectQuery,
     category_csv_path,
+    filter_rows,
     format_table,
     load_category_rows,
     query_category_rows,
@@ -38,11 +39,25 @@ from ..core.init import (
     check_not_inside_source_repo,
     scaffold_repo,
 )
+from ..core.dates import InvalidDateError, inferred_end, inferred_start, parse_partial_date
 from ..core.lint import ConfigError, run_lint
 from ..core.profiles import load_profile
+from ..core.rates import (
+    RefreshResult,
+    converted_field,
+    has_amount,
+    load_rates,
+    missing_rates,
+    refresh_and_commit,
+    unconverted_rows,
+)
 from ..core.repo import DataRepoNotFound, find_data_repo, load_repo_config
 from ..core.schema import CategorySchema, load_all_schemas
-from ..core.stats import UnknownStatsField, aggregate_counts
+from ..core.stats import (
+    STATISTICS, Measure, UnknownStatistic, UnknownStatsField, active_year_counts, aggregate_counts, group_key,
+    has_end_date, number, overlaps_window, resolve_statistics, row_interval, row_year, summarize,
+    values_by_group, year_span, yearly_totals,
+)
 from ..core.text_format import default_view_for, entry_lines
 from ..core.translations import (
     TranslationExists,
@@ -61,8 +76,10 @@ from .discovery import (
     complete_category,
     complete_field,
     complete_filter,
+    complete_stat,
     completion_installed,
     derived_fields_for,
+    derived_values_for,
     detect_shell,
     install_completion,
     SUPPORTED_SHELLS,
@@ -342,6 +359,10 @@ def query(
         typer.echo(f"Unknown format: '{fmt}' (expected table, csv, or json)")
         raise typer.Exit(code=2)
 
+    converted = converted_field(data_dir)
+    if converted and converted in sql:
+        _ensure_rates_for_all(data_dir)
+
     try:
         columns, rows = run_select_query(data_dir, sql)
     except NotASelectQuery as exc:
@@ -372,33 +393,81 @@ def stats(
     ),
     after: str = typer.Option(None, "--after", help="Inclusive lower bound on the category's date field"),
     before: str = typer.Option(None, "--before", help="Inclusive upper bound on the category's date field"),
+    of: str = typer.Option(
+        None, "--of", help="Number field to compute statistics on, e.g. amount, or amount_cad converted to the report currency",
+    ),
+    stat_names: list[str] = typer.Option(
+        None, "--stat", help=f"Statistic on the --of field, repeatable: {', '.join(STATISTICS)} or all "
+        "(default: sum, or mean with --per)", autocompletion=complete_stat,
+    ),
+    per: str = typer.Option(
+        None, "--per", help="'year': total the --of field per year first (empty years count as 0), "
+        "then compute the statistics across years",
+    ),
+    spread: bool = typer.Option(
+        None, "--spread/--no-spread", help="Divide each --of amount across the years from its start to its end "
+        "date, in proportion to the days in each; with --after/--before, count only the share inside them. "
+        "Default: on for a category with start_date and end_date",
+        show_default=False,
+    ),
+    sum_field: str = typer.Option(None, "--sum", help="Shorthand for --of <field> --stat sum"),
 ):
-    """Count entries in a category: the total, or grouped by a field (or 'year') with --by."""
+    """Count entries in a category: the total, or grouped by a field (or 'year') with --by.
+    --of adds statistics on a number field (--stat sum, mean, median, min, max, stddev);
+    --per year computes them across yearly totals. Amounts are spread across their start-end dates
+unless --no-spread."""
     data_dir = _find_repo_or_exit()
     schema = _require_category_or_exit(data_dir, category)
 
-    filters = _parse_filter_flags(schema, filter_flags or [])
+    value_field, stats_wanted = _resolve_stats_options_or_exit(schema, of, stat_names, per, sum_field, spread)
+    if spread is None:  # the default: spread whenever there are amounts and a range to spread them over
+        spread = bool(value_field and schema.end_date_field())
+    filter_flags = filter_flags or []
+    handler, derived_fields = _derived_handler(
+        data_dir, schema,
+        [*_filter_field_names(filter_flags), *([by] if by and by != "year" else []), *([value_field] if value_field else [])],
+    )
+    if value_field:
+        _check_numeric_or_exit(schema, value_field, derived_fields)
+    filters = _parse_filter_flags(schema, filter_flags, derived=derived_fields)
+    stored_filters, derived_filters = _split_derived_filters(schema, filters)
     date_range = _resolve_date_range(schema, after, before)
+    window = _date_window(after, before) if date_range else None
 
-    rows = query_category_rows(data_dir, category, filters=filters, date_range=date_range)
+    # Spreading, --after/--before keep every entry whose dates overlap
+    # them (a grant from 2014 to 2017 still counts for 2015), so the
+    # window is applied below instead of on the start date alone.
+    rows = query_category_rows(data_dir, category, filters=stored_filters, date_range=None if spread else date_range)
+    if spread and window:
+        rows = [row for row in rows if overlaps_window(schema, row, window)]
     if search:
         rows = search_rows(rows, search)
+    measure = Measure(value_field, spread=spread, window=window) if value_field else None
+    converted = converted_field(data_dir)
+    needs_rates = has_amount(schema) and converted in (value_field, by, *derived_filters)
+    if needs_rates:
+        _ensure_rates(data_dir, schema, rows)
+        handler = load_handler(schema, HandlerContext(data_dir=data_dir))  # re-reads any rates just fetched
+    if handler is not None and (derived_filters or by in derived_fields or value_field in derived_fields):
+        rows = _add_derived_values(handler, rows, derived_filters)
+
+    span = None
+    if per:
+        span = year_span(schema, rows, measure, _bound_year(after), _bound_year(before))
 
     if by is None:
         typer.echo(f"Total: {len(rows)}")
+        if value_field:
+            _echo_statistics(schema, rows, measure, stats_wanted, span, per)
+        if needs_rates:
+            _notice_unconverted(data_dir, schema, rows)
         return
 
-    # A derived field (e.g. a publication's `type`, from the citation
-    # export via `type_map`) only exists once merged in from the handler.
-    derived_fields: list[str] = []
-    if schema.get_field(by) is None:
-        handler = load_handler(schema, HandlerContext(data_dir=data_dir))
-        derived_fields = handler.derived_fields()
-        if by in derived_fields:
-            rows = [{**row, **handler.derive(row)} for row in rows]
-
     try:
-        counts = aggregate_counts(schema, rows, by, derived_fields=derived_fields)
+        if spread and by == "year":
+            counts = active_year_counts(schema, rows, window)  # entries active each year
+        else:
+            counts = aggregate_counts(schema, rows, by, derived_fields=derived_fields)
     except UnknownStatsField as exc:
         if by == "year":
             typer.echo(str(exc))
@@ -410,14 +479,195 @@ def stats(
         typer.echo("No entries found.")
         raise typer.Exit(code=0)
 
+    if per and span:
+        typer.echo(_span_line(value_field, span))
+    groups = values_by_group(schema, rows, by, measure) if measure else {}
     for value, count in counts:
-        typer.echo(f"{value}: {count}")
+        suffix = ""
+        if measure:
+            group_rows = [row for row in rows if _in_group(schema, row, by, value, measure)]
+            suffix = " " + _group_statistics(schema, group_rows, measure, stats_wanted, span, per, groups.get(value, []), count)
+        # Spread by year, a year's count is the entries active that
+        # year, which needn't add up to the total; say so on the line.
+        active = " active" if spread and by == "year" else ""
+        typer.echo(f"{value}: {count}{active}{suffix}")
     # `--by year` skips rows with no usable date; say so instead of
     # letting the groups silently add up to less than the total.
-    undated = len(rows) - sum(count for _, count in counts)
-    if undated:
-        typer.echo(f"(no date): {undated}")
+    if by == "year":
+        undated = sum(1 for row in rows if row_year(schema, row) is None)
+        if undated:
+            typer.echo(f"(no date): {undated}")
     typer.echo(f"Total: {len(rows)}")
+    if measure:
+        _echo_statistics(schema, rows, measure, stats_wanted, span, per)
+    if needs_rates:
+        _notice_unconverted(data_dir, schema, rows)
+
+
+def _resolve_stats_options_or_exit(schema, of, stat_names, per, sum_field, spread=False) -> tuple[str | None, list[str]]:
+    """(field, statistics) from --of/--stat/--per/--sum, or a clean exit
+    on a contradictory or incomplete combination."""
+    if sum_field and of and sum_field != of:
+        typer.echo(f"--sum {sum_field} and --of {of} name different fields; use --of with --stat instead.")
+        raise typer.Exit(code=2)
+    value_field = of or sum_field
+    names = list(stat_names or []) + (["sum"] if sum_field else [])
+    if not value_field:
+        if names or per or spread is True:
+            option = "stat" if names else "per" if per else "spread"
+            typer.echo(f"--{option} needs a number field: add --of <field>.")
+            raise typer.Exit(code=2)
+        return None, []
+    if spread is True and not schema.end_date_field():
+        typer.echo(f"'{schema.name}' has no start_date/end_date range, so --spread has nothing to spread over.")
+        raise typer.Exit(code=2)
+    if per is not None:
+        if per != "year":
+            typer.echo(f"--per only accepts 'year' (got '{per}').")
+            raise typer.Exit(code=2)
+        if not schema.default_date_field():
+            typer.echo(f"'{schema.name}' has no date field, so it has no years for --per year.")
+            raise typer.Exit(code=2)
+    try:
+        stats_wanted = resolve_statistics(names or (["mean"] if per else ["sum"]))
+    except UnknownStatistic as exc:
+        typer.echo(f"Unknown statistic '{exc}'. Choose from: {', '.join(STATISTICS)}, all.")
+        raise typer.Exit(code=2)
+    return value_field, stats_wanted
+
+
+def _bound_year(value: str | None) -> int | None:
+    """The year of an --after/--before bound (validated earlier by
+    `_resolve_date_range`)."""
+    try:
+        return parse_partial_date(value).year if value else None
+    except InvalidDateError:
+        return None
+
+
+def _date_window(after: str | None, before: str | None) -> tuple:
+    """--after/--before as full dates, widest reading: `--after 2015` from
+    2015-01-01, `--before 2020` through 2020-12-31."""
+    try:
+        return (inferred_start(after) if after else None, inferred_end(before) if before else None)
+    except InvalidDateError:
+        return (None, None)
+
+
+def _in_group(schema, row, by, value, measure) -> bool:
+    if by == "year" and measure.spread:
+        interval = row_interval(schema, row)
+        return interval is not None and value in {
+            str(year) for year in range(interval[0].year, interval[1].year + 1)
+        }
+    return group_key(schema, row, by) == value
+
+
+def _check_numeric_or_exit(schema: CategorySchema, name: str, derived_fields: list[str]) -> None:
+    field = schema.get_field(name)
+    if field is not None and field.type in ("number", "int"):
+        return
+    if field is None and name in derived_fields and name.startswith("amount_"):
+        return
+    if field is None and name not in derived_fields:
+        _exit_unknown_field(schema, name, extra=derived_fields)
+    typer.echo(f"'{name}' is not a number field, so it has no statistics.")
+    raise typer.Exit(code=2)
+
+
+def _format_amount(value: float | None) -> str:
+    return "—" if value is None else f"{value:,.2f}"
+
+
+def _span_line(field: str, span: tuple[int, int]) -> str:
+    first, last = span
+    years = last - first + 1
+    return (f"Per year, {first}–{last} ({years} year{'s' if years != 1 else ''}; "
+            f"a year with no {field} counts as 0):")
+
+
+def _statistic_values(schema, rows, measure, span, per, values) -> list[float]:
+    """What the statistics run over: the values, or with --per year the
+    zero-filled yearly totals across `span`."""
+    if per:
+        return yearly_totals(schema, rows, measure, span) if span else []
+    return values
+
+
+def _echo_statistics(schema, rows, measure, stats_wanted, span, per) -> None:
+    field = measure.field
+    values = [v for v in (measure.value(schema, row) for row in rows) if v is not None]
+    if per:
+        if span is None:
+            typer.echo(f"No {field} to compute per-year statistics on.")
+            return
+        typer.echo(_span_line(field, span))
+    results = summarize(_statistic_values(schema, rows, measure, span, per, values), stats_wanted)
+    indent = "  " if per else ""
+    for stat, result in results.items():
+        typer.echo(f"{indent}{stat.capitalize()} of {field}{' per year' if per else ''}: {_format_amount(result)}")
+    blank = sum(1 for row in rows if number(row.get(field)) is None)
+    if blank:
+        typer.echo(f"  ({blank} {'entry' if blank == 1 else 'entries'} with no {field}, not counted)")
+    if measure.spread:
+        unspread = sum(1 for row in rows if number(row.get(field)) is not None and not has_end_date(schema, row))
+        if unspread:
+            typer.echo(f"  ({unspread} {'entry' if unspread == 1 else 'entries'} with no usable end date, "
+                       "counted whole in the start year)")
+
+
+def _group_statistics(schema, group_rows, measure, stats_wanted, span, per, values, count) -> str:
+    """`(amount_cad sum: 1,450.00, mean: 725.00)` for one --by group;
+    `(no amount_cad)` when it has no values at all, so a missing amount
+    never reads as a real zero."""
+    field = measure.field
+    if not values:
+        return f"(no {field})"
+    results = summarize(_statistic_values(schema, group_rows, measure, span, per, values), stats_wanted)
+    parts = ", ".join(f"{stat}: {_format_amount(result)}" for stat, result in results.items())
+    blank = count - len(values)
+    missing = f"; {blank} without" if blank else ""
+    return f"({field}{' per year' if per else ''} {parts}{missing})"
+
+
+def _report_refresh(result: RefreshResult) -> None:
+    """One-line notices on stderr, so `query --format csv/json` output stays clean."""
+    if result.error:
+        typer.echo(f"Note: {result.error}", err=True)
+    elif result.added:
+        committed = " and committed them" if result.committed else ""
+        typer.echo(f"Fetched exchange rates for {len(result.months)} new month(s){committed}.", err=True)
+        if result.left_uncommitted:
+            typer.echo("  (reference/rates.csv already had uncommitted changes, so it was not committed)", err=True)
+
+
+def _ensure_rates(data_dir: Path, schema: CategorySchema, rows: list[dict]) -> None:
+    """Fetches exchange rates when rows need a complete month's rate that
+    isn't in reference/rates.csv yet (see SPECS.md, "Currency conversion")."""
+    if missing_rates(data_dir, schema, rows, load_rates(data_dir)):
+        _report_refresh(refresh_and_commit(data_dir))
+
+
+def _ensure_rates_for_all(data_dir: Path) -> None:
+    try:
+        schemas = load_all_schemas(data_dir / "categories")
+    except Exception:
+        return
+    rates = load_rates(data_dir)
+    for name, schema in schemas.items():
+        if has_amount(schema) and missing_rates(data_dir, schema, load_category_rows(data_dir, name), rates):
+            _report_refresh(refresh_and_commit(data_dir))
+            return
+
+
+def _notice_unconverted(data_dir: Path, schema: CategorySchema, rows: list[dict]) -> None:
+    left = unconverted_rows(data_dir, schema, rows, load_rates(data_dir))
+    if left:
+        ids = ", ".join(row.get("id") or "?" for row in left)
+        noun = "amount" if len(left) == 1 else "amounts"
+        typer.echo(
+            f"Note: {len(left)} {noun} could not be converted (no exchange rate yet): {ids}", err=True,
+        )
 
 
 def _field_requirement(field) -> str:
@@ -434,6 +684,8 @@ def _field_values(field) -> str:
         return f"{field.vocab}: {', '.join(str(v) for v in field.values)}"
     if field.glossary:
         return f"glossary: {field.glossary}"
+    if field.derived:
+        return ", ".join(field.values)
     if field.type == "bool":
         return "true, false"
     if field.precision:
@@ -443,7 +695,7 @@ def _field_values(field) -> str:
 
 def _field_notes(field, date_field: str | None) -> str:
     if field.derived:
-        return "derived (not in CSV): --by only"
+        return "derived (not in CSV); not settable with add/edit"
     if field.name == date_field:
         return "date field: --by year, --after/--before"
     return ""
@@ -483,7 +735,8 @@ def schema(
     except (VocabError, FileNotFoundError) as exc:
         typer.echo(f"Config error: {exc}")
         raise typer.Exit(code=2)
-    info = describe_category(category_schema, vocab, derived_fields_for(data_dir, category_schema))
+    derived = derived_values_for(data_dir, category_schema)
+    info = describe_category(category_schema, vocab, list(derived), derived)
 
     if fmt == "json":
         typer.echo(json.dumps(dataclasses.asdict(info), indent=2))
@@ -571,18 +824,27 @@ def list_command(
     if desc and not order_by:
         typer.echo("--desc requires --order-by")
         raise typer.Exit(code=2)
-    if order_by and schema.get_field(order_by) is None:
-        _exit_unknown_field(schema, order_by)
 
-    filters = _parse_filter_flags(schema, filter_flags or [])
+    filter_flags = filter_flags or []
+    view_filter = view.filter if view_name else {}
+    derived_handler, derived_fields = _derived_handler(
+        data_dir, schema, [*_filter_field_names(filter_flags), *view_filter, *([order_by] if order_by else [])],
+    )
+    if order_by and schema.get_field(order_by) is None and order_by not in derived_fields:
+        _exit_unknown_field(schema, order_by, extra=derived_fields)
+
+    filters = _parse_filter_flags(schema, filter_flags, derived=derived_fields)
     if view_name:
         # A view picked by name selects its rows too (`showcases` → format: showcase).
-        filters = {**view.filter, **(filters or {})} or None
+        filters = {**view_filter, **filters}
+    stored_filters, derived_filters = _split_derived_filters(schema, filters)
     date_range = _resolve_date_range(schema, after, before)
 
-    rows = query_category_rows(data_dir, category, filters=filters, date_range=date_range)
+    rows = query_category_rows(data_dir, category, filters=stored_filters or None, date_range=date_range)
     if search:
         rows = search_rows(rows, search)
+    if derived_handler is not None and (derived_filters or order_by in derived_fields):
+        rows = _add_derived_values(derived_handler, rows, derived_filters)
     if order_by:
         rows = order_rows(schema, rows, order_by, descending=desc)
 
@@ -609,7 +871,8 @@ def list_command(
             typer.echo(f"{bullet}{line}")
         return
 
-    extra_fields = [order_by] if order_by else None
+    # Derived fields aren't in the default summary; show the ones asked about.
+    extra_fields = [*([order_by] if order_by else []), *derived_filters] or None
     for row in rows:
         typer.echo(row_summary(schema, row, extra_fields=extra_fields))
 
@@ -730,17 +993,53 @@ def _exit_unknown_field(schema: CategorySchema, name: str, extra: list[str] = ()
     raise typer.Exit(code=2)
 
 
-def _parse_filter_flags(schema: CategorySchema, filter_flags: list[str]) -> dict[str, list[str]]:
+def _parse_filter_flags(
+    schema: CategorySchema, filter_flags: list[str], derived: list[str] = (),
+) -> dict[str, list[str]]:
     filters: dict[str, list[str]] = {}
     for flag in filter_flags:
         if "=" not in flag:
             typer.echo(f"Invalid --filter '{flag}' (expected field=value)")
             raise typer.Exit(code=2)
         field_name, value = flag.split("=", 1)
-        if schema.get_field(field_name) is None:
-            _exit_unknown_field(schema, field_name)
+        if schema.get_field(field_name) is None and field_name not in derived:
+            _exit_unknown_field(schema, field_name, extra=list(derived))
         filters.setdefault(field_name, []).append(value)
     return filters
+
+
+def _filter_field_names(filter_flags: list[str]) -> list[str]:
+    return [flag.split("=", 1)[0] for flag in filter_flags if "=" in flag]
+
+
+def _derived_handler(
+    data_dir: Path, schema: CategorySchema, field_names: list[str],
+) -> tuple[CategoryHandler | None, list[str]]:
+    """The category's handler and its derived field names (e.g. a
+    publication's `type`, from the citation export via `type_map`) —
+    loaded only when one of `field_names` isn't a schema field, since
+    loading can mean reading a large citation export."""
+    if all(schema.get_field(name) is not None for name in field_names):
+        return None, []
+    handler = load_handler(schema, HandlerContext(data_dir=data_dir))
+    return handler, [name for name in handler.derived_fields() if schema.get_field(name) is None]
+
+
+def _split_derived_filters(
+    schema: CategorySchema, filters: dict[str, list[str]],
+) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """Stored-field filters (run in SQL) vs. derived-field ones (applied
+    once rows carry their derived values)."""
+    stored = {name: values for name, values in filters.items() if schema.get_field(name) is not None}
+    derived = {name: values for name, values in filters.items() if schema.get_field(name) is None}
+    return stored, derived
+
+
+def _add_derived_values(
+    handler: CategoryHandler, rows: list[dict], derived_filters: dict[str, list[str]],
+) -> list[dict]:
+    rows = [{**row, **handler.derive(row)} for row in rows]
+    return filter_rows(rows, derived_filters)
 
 
 def _resolve_date_range(
@@ -919,6 +1218,29 @@ def delete(
         )
     else:
         typer.echo(f"Deleted {category} entry {row['id']}.")
+
+
+refresh_app = typer.Typer(help="Catch up with an external source that updates on its own (see SPECS.md, \"Refresh\").")
+app.add_typer(refresh_app, name="refresh")
+
+
+@refresh_app.command(name="rates")
+def refresh_rates_command():
+    """Fetch new monthly exchange rates from the ECB into reference/rates.csv."""
+    data_dir = _find_repo_or_exit()
+    result = refresh_and_commit(data_dir)
+    if result.error:
+        typer.echo(f"Could not refresh: {result.error}")
+        raise typer.Exit(code=1)
+    if not result.added:
+        typer.echo("Exchange rates already up to date.")
+        return
+    months = result.months[0] if len(result.months) == 1 else f"{result.months[0]} to {result.months[-1]}"
+    typer.echo(f"Added {result.added} exchange rate(s) for {months}.")
+    if result.committed:
+        typer.echo("Committed: Updated exchange rates")
+    elif result.left_uncommitted:
+        typer.echo("reference/rates.csv already had uncommitted changes, so it was not committed.")
 
 
 import_app = typer.Typer(help="Bulk-seed data from a one-time export file (see SPECS.md, \"Import\").")

@@ -32,10 +32,20 @@ def _schemas(data_dir: Path | None) -> dict[str, CategorySchema]:
 
 
 def derived_fields_for(data_dir: Path, schema: CategorySchema) -> list[str]:
+    return list(derived_values_for(data_dir, schema))
+
+
+def derived_values_for(data_dir: Path, schema: CategorySchema) -> dict[str, list[str]]:
+    """Each handler-derived field (one not already a schema field), mapped
+    to its expected values."""
     try:
-        return load_handler(schema, HandlerContext(data_dir=data_dir)).derived_fields()
+        handler = load_handler(schema, HandlerContext(data_dir=data_dir))
+        return {
+            name: handler.derived_values(name)
+            for name in handler.derived_fields() if schema.get_field(name) is None
+        }
     except Exception:
-        return []
+        return {}
 
 
 def _vocab(data_dir: Path) -> dict[str, list[str]]:
@@ -56,10 +66,11 @@ def complete_category(incomplete: str) -> list[str]:
 
 
 def complete_field(ctx, incomplete: str) -> list[str]:
-    _, schema = _schema_from_ctx(ctx)
+    data_dir, schema = _schema_from_ctx(ctx)
     if schema is None:
         return []
-    return [name for name in schema.field_names() if name.startswith(incomplete)]
+    choices = schema.field_names() + derived_fields_for(data_dir, schema)
+    return [name for name in choices if name.startswith(incomplete)]
 
 
 def complete_by(ctx, incomplete: str) -> list[str]:
@@ -73,20 +84,27 @@ def complete_by(ctx, incomplete: str) -> list[str]:
     return [name for name in choices if name.startswith(incomplete)]
 
 
+def complete_stat(incomplete: str) -> list[str]:
+    from ..core.stats import STATISTICS
+    return [name for name in (*STATISTICS, "all") if name.startswith(incomplete)]
+
+
 def complete_filter(ctx, incomplete: str) -> list[str]:
     """`field=` while the field name is being typed; then that field's
     vocab values (or true/false for a bool) after the `=`."""
     data_dir, schema = _schema_from_ctx(ctx)
     if schema is None:
         return []
+    derived = derived_values_for(data_dir, schema)
     if "=" not in incomplete:
-        return [f"{name}=" for name in schema.field_names() if name.startswith(incomplete)]
+        choices = schema.field_names() + list(derived)
+        return [f"{name}=" for name in choices if name.startswith(incomplete)]
 
     name, partial = incomplete.split("=", 1)
     spec = schema.get_field(name)
     if spec is None:
-        return []
-    if spec.vocab:
+        values = derived.get(name, [])
+    elif spec.vocab:
         values = _vocab(data_dir).get(spec.vocab, [])
     elif spec.type == "bool":
         values = ["true", "false"]
