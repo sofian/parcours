@@ -22,6 +22,7 @@ _EXPECTED_ENTRY_TYPES = {
     "recognitions": "NormalEntry",
     "exhibitions": "NormalEntry",
     "curatorship": "NormalEntry",
+    "events": "NormalEntry",
     "residencies": "NormalEntry",
     "software": "NormalEntry",
 }
@@ -77,3 +78,8 @@ def test_teaching_view_renders_a_date_range():
     assert fields["start_date"] == "start_date"
     assert fields["end_date"] == "end_date"
     assert "date" not in fields
+
+
+def test_events_view_treats_a_blank_end_date_as_a_single_day():
+    view = load_views(_STARTER_VIEWS_PATH)["events"]
+    assert view.fields["end_date"] == "{end_date|start_date}"

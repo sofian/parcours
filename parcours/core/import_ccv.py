@@ -105,6 +105,27 @@ _POSITION_STATUS = {
 
 _YES_NO = {"Yes": "true", "No": "false"}
 
+
+def _selection(record_el) -> tuple[str, str | None]:
+    """Map CCV's `Refereed?`/`Invited?` to a `selection` value, plus a note when they disagree.
+
+    Returns (selection, flag). Either field may be absent: only conference
+    publications carry both, presentations have no `Refereed?`, journals,
+    books and chapters no `Invited?`. A lone "No" stays blank silently — it
+    can't tell the other value from neither.
+    """
+    refereed = _YES_NO.get(x.field_lov(record_el, "Refereed?"))
+    invited = _YES_NO.get(x.field_lov(record_el, "Invited?"))
+    if refereed == "true" and invited == "true":
+        return "refereed", "CCV marks this both refereed and invited; imported as refereed — check"
+    if refereed == "false" and invited == "false":
+        return "", "CCV marks this neither refereed nor invited; selection left blank — check"
+    if refereed == "true":
+        return "refereed", None
+    if invited == "true":
+        return "invited", None
+    return "", None
+
 _SUPERVISION_ROLE = {
     "Principal Supervisor": "principal-supervisor",
     "Co-Supervisor": "co-supervisor",
@@ -201,9 +222,10 @@ def _map_presentation(record_el, lang, ctx) -> MappedRow:
 
     raw_co_presenters = x.field_text(record_el, "Co-Presenters")
     co_presenters = x.try_person_list_any(raw_co_presenters)
-    flag = None
+    selection, selection_flag = _selection(record_el)
+    flags = [f"{title_en or title_fr or event_en or event_fr}: {selection_flag}"] if selection_flag else []
     if raw_co_presenters and co_presenters is None:
-        flag = f"co_presenters could not be parsed as 'Last, First' from CCV's raw value: {raw_co_presenters!r}"
+        flags.append(f"co_presenters could not be parsed as 'Last, First' from CCV's raw value: {raw_co_presenters!r}")
 
     return MappedRow(
         category="presentations",
@@ -215,15 +237,18 @@ def _map_presentation(record_el, lang, ctx) -> MappedRow:
             "event_fr": event_fr,
             "city": x.field_text(record_el, "City"),
             "country": x.field_lov(record_el, "Location"),
-            "invited": _YES_NO.get(x.field_lov(record_el, "Invited?"), ""),
-            "keynote": _YES_NO.get(x.field_lov(record_el, "Keynote?"), ""),
-            "date": x.field_year(record_el, "Presentation Year"),
+            "selection": selection,
+            # A keynote is a kind of talk, so it's a `format` value; CCV has no
+            # other session type, so any other talk's format stays blank.
+            "format": "keynote" if _YES_NO.get(x.field_lov(record_el, "Keynote?")) == "true" else "",
+            "start_date": x.field_year(record_el, "Presentation Year"),
+            "end_date": "",  # CCV records only a year
             "description_en": description_en,
             "description_fr": description_fr,
             "co_presenters": co_presenters or "",
             "url": x.field_text(record_el, "URL"),
         },
-        flag=flag,
+        flag="; ".join(flags) or None,
     )
 
 
@@ -782,6 +807,11 @@ def plan_import(data_dir: Path, xml_path: Path) -> ImportReport:
             if "status" in fields:
                 status_raw = x.field_lov(record.element, "Publishing Status")
                 fields["status"] = _PUBLICATION_STATUS.get(status_raw, "")
+            selection_flag = None
+            if "selection" in fields:
+                fields["selection"], selection_flag = _selection(record.element)
+                if selection_flag:
+                    selection_flag = f"{citekey}: {selection_flag}"
             if category == "press":
                 description_fr, description_en = x.field_bilingual(
                     record.element, "Description / Contribution Value", lang
@@ -791,7 +821,7 @@ def plan_import(data_dir: Path, xml_path: Path) -> ImportReport:
                     "description_en": description_en,
                     "description_fr": description_fr,
                 }
-            mapped = MappedRow(category=category, ccv_label=label, fields=fields)
+            mapped = MappedRow(category=category, ccv_label=label, fields=fields, flag=selection_flag)
         elif label in MAPPERS:
             mapped = map_record(record.element, label, lang, ctx)
         else:

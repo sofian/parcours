@@ -112,10 +112,11 @@ presentations:
   entry_type: NormalEntry
   fields:
     name: "{title|event}"
-    date: date
+    start_date: start_date
+    end_date: "{end_date|start_date}"      # blank end = a single day, not "–present"
     summary: "{event}"
     highlights:
-      - "{city}, {country}"
+      - "{venue}, {city}, {country}"
       - "{co_presenters}"
 
 press:
@@ -221,6 +222,19 @@ curatorship:
       - "{event}"
       - "{venue}"
       - "{curator}"
+
+events:
+  source: events
+  entry_type: NormalEntry
+  fields:
+    name: "{title}"
+    start_date: start_date
+    end_date: "{end_date|start_date}"      # blank end = a single day, not "–present"
+    location: "{city}, {country}"
+    highlights:
+      - "{event}"
+      - "{organization}"
+      - "{co_organizers}"
 
 residencies:
   source: residencies

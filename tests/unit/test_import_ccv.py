@@ -1,3 +1,4 @@
+import pytest
 import json
 import xml.etree.ElementTree as ET
 
@@ -75,9 +76,12 @@ def test_map_presentation_with_valid_co_presenters():
     assert row.fields["event_en"] == "Some Conference"
     assert row.fields["city"] == "Berlin"
     assert row.fields["country"] == "Germany"
-    assert row.fields["invited"] == "true"
-    assert row.fields["keynote"] == "false"
-    assert row.fields["date"] == "2023"
+    assert row.fields["selection"] == "invited"
+    assert "invited" not in row.fields
+    assert "keynote" not in row.fields
+    assert row.fields["format"] == ""
+    assert row.fields["start_date"] == "2023"
+    assert row.fields["end_date"] == ""
     assert row.fields["co_presenters"] == "Smith, Jane; Doe, John"
     assert row.flag is None
 
@@ -1041,14 +1045,13 @@ def _add_publications_category(data_dir):
           - {name: weight, type: int}
           - {name: citekey, required: true}
           - {name: status, required: true}
-          - {name: refereed, type: bool}
-          - {name: invited, type: bool}
+          - {name: selection, vocab: selection}
           - {name: featured, type: bool}
           - {name: note_en}
           - {name: note_fr}
     """), encoding="utf-8")
     (data_dir / "entries" / "publications.csv").write_text(
-        "id,weight,citekey,status,refereed,invited,featured,note_en,note_fr\n",
+        "id,weight,citekey,status,selection,featured,note_en,note_fr\n",
         encoding="utf-8",
     )
     reference_dir = data_dir / "reference"
@@ -1303,3 +1306,82 @@ def test_write_import_generates_distinct_ids_for_multiple_new_rows_same_category
         ids = [row.split(",")[0] for row in rows]
         assert len(ids) == 2
         assert len(set(ids)) == 2  # distinct, no collision
+
+
+def test_map_presentation_records_a_keynote_as_its_format():
+    el = _record("""
+    <section label="Presentations" recordId="r2">
+      <field label="Conference / Event Name"><value type="String">Some Conference</value></field>
+      <field label="Keynote?"><lov id="1">Yes</lov></field>
+      <field label="Presentation Year"><value type="Year">2023</value></field>
+    </section>
+    """)
+    assert map_record(el, "Presentations", "en", _ctx()).fields["format"] == "keynote"
+
+
+def test_map_presentation_leaves_selection_blank_when_not_invited():
+    # CCV's "No" can't tell refereed from neither, so it stays blank for review.
+    el = _record("""
+    <section label="Presentations" recordId="r2">
+      <field label="Conference / Event Name"><value type="String">Some Conference</value></field>
+      <field label="Invited?"><lov id="2">No</lov></field>
+      <field label="Presentation Year"><value type="Year">2023</value></field>
+    </section>
+    """)
+    assert map_record(el, "Presentations", "en", _ctx()).fields["selection"] == ""
+
+
+def _plan_conference_publication(refereed: str | None, invited: str | None):
+    """Plan a one-record import of a Zotero-matched conference paper with the given CCV flags."""
+    import tempfile
+    from pathlib import Path
+    flags = ""
+    if refereed is not None:
+        flags += f'<field label="Refereed?"><lov id="1">{refereed}</lov></field>'
+    if invited is not None:
+        flags += f'<field label="Invited?"><lov id="2">{invited}</lov></field>'
+    with tempfile.TemporaryDirectory() as d:
+        data_dir = _minimal_data_dir(Path(d))
+        _add_publications_category(data_dir)
+        xml_path = _write_xml(data_dir, f"""<?xml version="1.0"?>
+        <generic-cv:generic-cv xmlns:generic-cv="http://www.cihr-irsc.gc.ca/generic-cv/1.0.0" lang="en">
+          <section label="Contributions">
+            <section label="Publications">
+              <section label="Conference Publications" recordId="c1">
+                <field label="Publication Title"><value type="String">A Widget Study</value></field>
+                <field label="Year"><value type="Year">2020</value></field>
+                {flags}
+              </section>
+            </section>
+          </section>
+        </generic-cv:generic-cv>
+        """)
+        return plan_import(data_dir, xml_path)
+
+
+@pytest.mark.parametrize("refereed, invited, expected", [
+    ("Yes", "No", "refereed"),
+    ("Yes", None, "refereed"),   # journals, books and chapters have no Invited? field
+    ("No", "Yes", "invited"),
+    (None, None, ""),
+    ("No", None, ""),
+])
+def test_plan_import_maps_ccv_refereed_and_invited_to_selection(refereed, invited, expected):
+    report = _plan_conference_publication(refereed, invited)
+    assert report.to_write[0].fields["selection"] == expected
+    assert report.notes == []
+
+
+def test_plan_import_notes_a_publication_marked_both_refereed_and_invited():
+    report = _plan_conference_publication("Yes", "Yes")
+    assert report.to_write[0].fields["selection"] == "refereed"
+    assert len(report.notes) == 1
+    assert report.notes[0].reason.startswith("smith2020article: ")
+    assert "both refereed and invited" in report.notes[0].reason
+
+
+def test_plan_import_notes_a_publication_marked_neither_refereed_nor_invited():
+    report = _plan_conference_publication("No", "No")
+    assert report.to_write[0].fields["selection"] == ""
+    assert len(report.notes) == 1
+    assert "neither refereed nor invited" in report.notes[0].reason

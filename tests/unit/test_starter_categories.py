@@ -13,11 +13,11 @@ _EXPECTED_CATEGORIES = {
     "publications", "review", "catalog", "grants", "artworks", "students",
     "teaching", "service", "outreach", "presentations", "press", "education",
     "positions", "recognitions", "exhibitions", "curatorship", "residencies",
-    "software", "skills",
+    "software", "skills", "events",
 }
 
 
-def test_starter_categories_directory_has_exactly_the_19_expected_files():
+def test_starter_categories_directory_has_exactly_the_20_expected_files():
     names = {p.stem for p in _CATEGORIES_DIR.glob("*.yaml")}
     assert names == _EXPECTED_CATEGORIES
 
@@ -49,8 +49,10 @@ def test_starter_vocab_has_the_expected_lists():
         "expertise", "programming", "framework", "platform", "software", "spoken-language", "other",
     ]
     assert vocab["presentation_format"] == [
-        "talk", "panel", "round-table", "workshop", "poster", "special-session",
+        "talk", "keynote", "panel", "round-table", "workshop", "poster",
     ]
+    assert vocab["selection"] == ["invited", "refereed", "organized"]
+    assert vocab["presentation_role"] == ["speaker", "organizer", "moderator", "facilitator"]
 
 
 def test_degree_type_and_degree_status_are_shared_between_students_and_education():
@@ -63,7 +65,7 @@ def test_degree_type_and_degree_status_are_shared_between_students_and_education
 def test_starter_translations_has_a_section_row_for_every_starter_view():
     table = load_translations(_STARTER_DIR / "translations.csv")
     entries = [e for e in table.all() if e.category == "section"]
-    assert len(entries) == 20
+    assert len(entries) == 21
     assert {e.id for e in entries} == _EXPECTED_CATEGORIES - {"skills"} | {"showcases", "performances"}
 
 
@@ -186,3 +188,66 @@ def test_artworks_have_an_optional_short_title_and_series():
     assert names.index("title_fr") + 1 == names.index("short_title")
     assert names.index("short_title") + 1 == names.index("series")
     assert not schema.get_field("short_title").required and not schema.get_field("series").required
+
+
+def test_presentations_have_a_venue_and_record_keynotes_as_a_format():
+    schema = load_category_schema(_CATEGORIES_DIR / "presentations.yaml")
+    names = schema.field_names()
+    assert "keynote" not in names
+    assert names.index("event_fr") + 1 == names.index("venue")
+    assert schema.get_field("venue").glossary == "organization" and not schema.get_field("venue").required
+
+
+def test_publications_and_presentations_share_one_selection_field():
+    publications = load_category_schema(_CATEGORIES_DIR / "publications.yaml")
+    presentations = load_category_schema(_CATEGORIES_DIR / "presentations.yaml")
+    for schema in (publications, presentations):
+        names = schema.field_names()
+        assert "invited" not in names and "refereed" not in names
+        assert schema.get_field("selection").vocab == "selection"
+        assert not schema.get_field("selection").required
+
+
+def test_presentations_record_the_role_played():
+    schema = load_category_schema(_CATEGORIES_DIR / "presentations.yaml")
+    names = schema.field_names()
+    assert names.index("selection") + 1 == names.index("role")
+    assert schema.get_field("role").vocab == "presentation_role"
+    assert not schema.get_field("role").required
+
+
+def test_presentations_have_a_start_date_and_an_optional_end_date():
+    schema = load_category_schema(_CATEGORIES_DIR / "presentations.yaml")
+    names = schema.field_names()
+    assert "date" not in names
+    assert names.index("start_date") + 1 == names.index("end_date")
+    assert schema.get_field("start_date").required and schema.get_field("start_date").precision == "year"
+    assert not schema.get_field("end_date").required and schema.get_field("end_date").type == "date"
+    assert schema.default_date_field() == "start_date"
+
+
+def test_presentations_view_treats_a_blank_end_date_as_a_single_day():
+    views = yaml.safe_load((_STARTER_DIR / "views.yaml").read_text(encoding="utf-8"))
+    fields = views["presentations"]["fields"]
+    assert fields["start_date"] == "start_date"
+    assert fields["end_date"] == "{end_date|start_date}"
+    assert "date" not in fields
+
+
+def test_events_record_organized_events_like_curatorship_records_curated_ones():
+    schema = load_category_schema(_CATEGORIES_DIR / "events.yaml")
+    assert schema.handler == "generic"
+    assert schema.get_field("organization").glossary == "organization"
+    assert schema.get_field("role").glossary == "role"
+    assert schema.get_field("selection").vocab == "selection"
+    assert schema.get_field("format").vocab == "event_format"
+    assert schema.get_field("co_organizers").type == "person_list"
+    assert schema.get_field("start_date").required and not schema.get_field("end_date").required
+    assert schema.default_date_field() == "start_date"
+    assert ["title_en", "title_fr"] in schema.require_one_of
+
+
+def test_events_have_a_section_title_in_both_languages():
+    table = load_translations(_STARTER_DIR / "translations.csv")
+    assert table.lookup("section", "events", "en") == "Events Organized"
+    assert table.lookup("section", "events", "fr") == "Événements organisés"

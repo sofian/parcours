@@ -146,6 +146,11 @@ def _map_row_to_entry(view: ViewSpec, row: dict, language: str) -> dict:
         value = resolve_template(template, row, language)
         if value:
             entry[field_name] = value
+    # A range that starts and ends on the same date is a point in time
+    # (e.g. a one-day talk whose view falls back to the start for its end).
+    if "start_date" in entry and entry["start_date"] == entry.get("end_date"):
+        entry["date"] = entry.pop("start_date")
+        del entry["end_date"]
     return entry
 
 

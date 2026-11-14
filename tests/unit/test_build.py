@@ -1125,3 +1125,10 @@ def test_subsection_of_an_unknown_section_fails_the_build(tmp_path, monkeypatch)
     profile.sections = [{"id": "curatorship", "source": "curatorship", "subsection_of": "nowhere"}]
     with pytest.raises(BuildError, match="nowhere"):
         build_rendercv_data(repo, profile)
+
+
+def test_a_range_that_starts_and_ends_on_the_same_day_shows_as_one_date(tmp_path, monkeypatch):
+    # e.g. a one-day talk whose view falls back to the start date for its end
+    entries = _grants_entries(tmp_path, monkeypatch, [("g1", "A", "2020-03-12", "2020-03-12")])
+    assert entries[0]["date"] == "2020-03-12"
+    assert "start_date" not in entries[0] and "end_date" not in entries[0]
