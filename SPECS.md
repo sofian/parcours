@@ -555,7 +555,7 @@ fields:
   - {name: weight,   type: int}                             # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: citekey,  required: true}                        # must resolve in the export
   - {name: status,   required: true, vocab: publication_status}
-  - {name: selection, vocab: selection}                    # invited / refereed — blank = neither
+  - {name: selection, vocab: selection}                    # invited / refereed / organized — blank = not decided
   - {name: featured, type: bool}                            # "selected publications"
   - {name: note_en,  type: text}                            # e.g. "Best paper award"
   - {name: note_fr,  type: text}
@@ -901,11 +901,14 @@ fields:
   - {name: title_en}
   - {name: title_fr}                                                    # usually only one filled
   - {name: event_en}
-  - {name: event_fr}                                                    # Conference / Event Name — usually only one filled (e.g. "Colloque ACFAS" has no English name)
+  - {name: event_fr}                                                    # the edition, as cited — e.g. "ISEA2020", "92e Congrès de l'Acfas"; usually only one filled
+  - {name: session_en}
+  - {name: session_fr}                                                  # panel, colloquium or special session within the event, if any
+  - {name: series}                                                      # the recurring event it's an edition of, e.g. "ISEA" — for grouping and counting, not displayed
   - {name: venue,     glossary: organization}                           # hosting institution, e.g. "Goethe-Institut"
   - {name: city,      required: true, glossary: city}                                        # e.g. "The Hague"
   - {name: country,   required: true, required_unless: {city: Online}, glossary: country}                                     # e.g. "Netherlands" — pre-populated in translations.csv at `init`, see Translations
-  - {name: selection, vocab: selection}                               # invited / refereed — blank = neither
+  - {name: selection, vocab: selection}                               # invited / refereed / organized — blank = not decided
   - {name: role,      vocab: presentation_role}                       # speaker / organizer / moderator / facilitator
   - {name: format,    vocab: presentation_format}                     # talk / keynote / panel / round-table / workshop / poster
   - {name: start_date, type: date, precision: year, required: true}     # a year is enough; add month/day when known
@@ -937,6 +940,26 @@ dedup:
   `software` and `service` dates to `year`. `teaching` keeps `month` (the
   month identifies the term). `grants` kept `month` for currency
   conversion until it too was lowered to `year` (see grants above).
+- **Event, session, series.** A presentation sits inside up to three
+  nested levels, kept in separate fields the way conference databases
+  separate them (Wikidata and DBLP split a conference series from each
+  edition; Crossref records series and edition apart; schema.org nests
+  `superEvent`/`subEvent`): `event` is the edition as you'd cite it
+  ("ISEA2020", "92e Congrès de l'Acfas"), `session` the panel,
+  colloquium or special session inside it, if any ("Matters Mattering:
+  Collective Interactions and Play"), and `series` the recurring event
+  it's an edition of ("ISEA", "Acfas"). Before `session` existed, a
+  panel's name had to go in `event` beside the edition, or in `title`
+  in place of the talk's own title. `series` isn't displayed (the
+  edition's name already says it); it's for `stats --by series`,
+  filtering, and spotting the same conference entered under different
+  names. It's plain text with no glossary, since it's never shown and
+  needs no translation. The session's kind ("panel", "colloque") has no
+  field: `format` already describes your own contribution (a talk inside
+  a panel), and the session's name is usually enough. `events` has
+  `series` too, for an organized event that's an edition of a recurring
+  one. CCV has a single "Conference / Event Name", so import fills
+  `event` and leaves the other two blank.
 - `title` follows the artworks pattern: CCV's single `Presentation
   Title` splits to `title_en`/`title_fr`, import fills the matching side
   and leaves the other blank. Unlike artworks, a title isn't required at
@@ -1388,6 +1411,7 @@ fields:
   - {name: title_fr}                                                # the event's own name — usually only one filled
   - {name: event_en}
   - {name: event_fr}                                                # enclosing event, if any (e.g. a colloquium inside a congress)
+  - {name: series}                                                  # the recurring event it's an edition of, if any — for grouping and counting, not displayed
   - {name: format,        vocab: event_format}                      # conference / symposium / colloquium / study-day / workshop / seminar-series / festival
   - {name: organization,  glossary: organization}                   # who officially organized it, e.g. a research centre or network
   - {name: role,          glossary: role}                           # free text — your part, e.g. "Co-organizer, as co-director"

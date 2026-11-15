@@ -6,11 +6,14 @@ fields:
   - {name: title_en}
   - {name: title_fr}                                                    # usually only one filled
   - {name: event_en}
-  - {name: event_fr}                                                    # Conference / Event Name — usually only one filled (e.g. "Colloque ACFAS" has no English name)
+  - {name: event_fr}                                                    # the edition, as cited — e.g. "ISEA2020", "92e Congrès de l'Acfas"; usually only one filled
+  - {name: session_en}
+  - {name: session_fr}                                                  # panel, colloquium or special session within the event, if any
+  - {name: series}                                                      # the recurring event it's an edition of, e.g. "ISEA" — for grouping and counting, not displayed
   - {name: venue,     glossary: organization}                           # hosting institution, e.g. "Goethe-Institut"
   - {name: city,      required: true, glossary: city}                                        # e.g. "The Hague"
   - {name: country,   required: true, required_unless: {city: Online}, glossary: country}                                     # e.g. "Netherlands" — pre-populated in translations.csv at `init`, see Translations
-  - {name: selection, vocab: selection}                               # invited / refereed — blank = neither
+  - {name: selection, vocab: selection}                               # invited / refereed / organized — blank = not decided
   - {name: role,      vocab: presentation_role}                       # speaker / organizer / moderator / facilitator
   - {name: format,    vocab: presentation_format}                     # talk / keynote / panel / round-table / workshop / poster
   - {name: start_date, type: date, precision: year, required: true}     # a year is enough; add month/day when known

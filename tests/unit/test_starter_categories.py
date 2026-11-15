@@ -194,7 +194,7 @@ def test_presentations_have_a_venue_and_record_keynotes_as_a_format():
     schema = load_category_schema(_CATEGORIES_DIR / "presentations.yaml")
     names = schema.field_names()
     assert "keynote" not in names
-    assert names.index("event_fr") + 1 == names.index("venue")
+    assert names.index("series") + 1 == names.index("venue")
     assert schema.get_field("venue").glossary == "organization" and not schema.get_field("venue").required
 
 
@@ -251,3 +251,21 @@ def test_events_have_a_section_title_in_both_languages():
     table = load_translations(_STARTER_DIR / "translations.csv")
     assert table.lookup("section", "events", "en") == "Events Organized"
     assert table.lookup("section", "events", "fr") == "Événements organisés"
+
+
+def test_presentations_keep_event_session_and_series_apart():
+    schema = load_category_schema(_CATEGORIES_DIR / "presentations.yaml")
+    names = schema.field_names()
+    for name in ("event_en", "event_fr", "session_en", "session_fr", "series"):
+        assert name in names
+    assert names.index("event_fr") < names.index("session_en") < names.index("series")
+
+
+def test_events_record_the_series_they_belong_to():
+    schema = load_category_schema(_CATEGORIES_DIR / "events.yaml")
+    assert schema.get_field("series") is not None
+
+
+def test_presentations_view_shows_the_session_after_the_event():
+    views = yaml.safe_load((_STARTER_DIR / "views.yaml").read_text(encoding="utf-8"))
+    assert views["presentations"]["fields"]["summary"] == "{event}[[, {session}]]"

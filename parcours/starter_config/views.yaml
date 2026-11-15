@@ -114,7 +114,7 @@ presentations:
     name: "{title|event}"
     start_date: start_date
     end_date: "{end_date|start_date}"      # blank end = a single day, not "–present"
-    summary: "{event}"
+    summary: "{event}[[, {session}]]"
     highlights:
       - "{venue}, {city}, {country}"
       - "{co_presenters}"

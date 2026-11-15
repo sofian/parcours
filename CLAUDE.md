@@ -45,6 +45,7 @@ Boundary test: could a web API return this as JSON, or a GUI show it as a dialog
   - `review`/`catalog`/`press` reuse the `publications` handler (third-party reception of your work, not your own output). Press assumes every item is in Zotero, so the CSV keeps only a citekey, `program` and descriptions.
   - `education` shares its `degree_type`/`degree_status` vocab with `students`; `recognitions` shares its `amount`/`currency` shape with `grants`.
   - `exhibitions`/`curatorship` are identical in shape but separate tables (exhibited-in vs. curated), not one table with a `role` field. `events` (events organized) stands to `presentations` the same way.
+  - `presentations` keeps three event levels apart: `event` (the edition, "ISEA2020"), `session` (a panel or colloquium inside it) and `series` (the recurring event, "ISEA" — for grouping, not displayed). `events` has `series` too.
   - `selection` (`invited` / `refereed` / `organized`) is shared by `publications`, `presentations` and `events`, and follows the first outside gatekeeper for nested events; `presentations.role` describes the session the row is about, never the enclosing event.
   - `software` inverts the usual bilingual pattern: `title` is untranslated, `description` is bilingual.
   - `skills` is one row per skill (not per skill-group) and is the only category with no dates.
