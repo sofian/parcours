@@ -269,3 +269,12 @@ def test_events_record_the_series_they_belong_to():
 def test_presentations_view_shows_the_session_after_the_event():
     views = yaml.safe_load((_STARTER_DIR / "views.yaml").read_text(encoding="utf-8"))
     assert views["presentations"]["fields"]["summary"] == "{event}[[, {session}]]"
+
+
+def test_every_starter_category_declares_valid_list_fields():
+    from parcours.core.listing import list_columns
+
+    for path in sorted(_CATEGORIES_DIR.glob("*.yaml")):
+        schema = load_category_schema(path)
+        assert schema.list_fields, f"{schema.name} has no list_fields"
+        list_columns(schema)  # raises UnknownListField on a bad name

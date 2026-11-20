@@ -17,6 +17,7 @@ fields:
   - {name: note_en}
   - {name: note_fr}                                                    # e.g. "Completed with honours"
   - {name: comment,      type: text}                               # notes for whoever enters the data; never on a CV by default, skipped by --search
+list_fields: [degree_name, organization, degree_status, start_date, end_date]   # default `parco list` columns, in order (id is always first)
 dedup:
   - when: [{exact: organization}, {exact: degree_type}, {same_year: start_date}]
     as: duplicate

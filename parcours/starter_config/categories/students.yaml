@@ -16,6 +16,7 @@ fields:
   - {name: present_position}                                               # free text — outcome tracking
   - {name: present_organization}
   - {name: comment,      type: text}                               # notes for whoever enters the data; never on a CV by default, skipped by --search
+list_fields: [student_name, degree_type, role, degree_status, supervision_start_date, supervision_end_date]   # default `parco list` columns, in order (id is always first)
 dedup:
   - when: [{exact: student_name}]
     as: related

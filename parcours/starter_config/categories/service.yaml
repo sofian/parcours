@@ -17,6 +17,7 @@ fields:
                                                                   # Committee" (committee) / program title + description
                                                                   # (program-development) / activity description
                                                                   # (volunteer, membership) — meaning depends on `type`
+list_fields: [type, role, organization, start_date, end_date]   # default `parco list` columns, in order (id is always first)
 dedup:
   - when: [{fuzzy: organization}, {fuzzy: role}, {overlap: [start_date, end_date]}]
     as: duplicate

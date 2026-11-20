@@ -8,6 +8,7 @@ fields:
   - {name: name_fr}
   - {name: level,     vocab: language_level}                    # native / fluent / intermediate / basic — spoken-language only
   - {name: comment,      type: text}                               # notes for whoever enters the data; never on a CV by default, skipped by --search
+list_fields: [name, category, level]   # default `parco list` columns, in order (id is always first)
 require_one_of:
   - [name_en, name_fr]
 dedup:

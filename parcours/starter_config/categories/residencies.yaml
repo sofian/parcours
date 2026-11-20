@@ -9,6 +9,7 @@ fields:
   - {name: start_date,   type: date, precision: month, required: true}
   - {name: end_date,     type: date, precision: month, required: true}
   - {name: comment,      type: text}                               # notes for whoever enters the data; never on a CV by default, skipped by --search
+list_fields: [organization, city, country, start_date, end_date]   # default `parco list` columns, in order (id is always first)
 dedup:
   - when: [{exact: organization}, {overlap: [start_date, end_date]}]
     as: duplicate

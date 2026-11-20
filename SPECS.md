@@ -260,6 +260,26 @@ would mean inventing translations that don't really exist. `lint` warns
 only if **no** field in a `require_one_of` group is filled — not if
 only one is.
 
+**`list_fields`** (schema-level, alongside `fields`/`dedup`): the
+columns `parco list` shows by default, in order — e.g. grants'
+`[title, funder, role, start_date, end_date, amount, currency]`. `id` is
+always the first column and is never listed. A bare bilingual base name
+(`title`) resolves to `title_en`/`title_fr` by language, with the same
+fallback to the other language `views.yaml` uses, so a single-language
+title still shows; an explicit `title_fr` shows as-is. Handler-derived
+fields (`amount_cad`, a publication's `type`) are allowed. A schema
+without `list_fields` falls back to its `required` + `require_one_of`
+fields. One list (rather than a per-field `listed: true` flag) also sets
+column order and keeps the setup in one place. `parco lint` reports
+names that are neither a schema field, a bilingual base name nor a
+derived field.
+
+**Bilingual names must not collide:** a schema can't declare both a
+plain field and a bilingual pair of the same base name (`title` plus
+`title_en`/`title_fr`) — schema loading rejects it, since a bare
+`title` (in `list_fields` or a `views.yaml` template) would always
+resolve to the pair and never reach the plain field.
+
 **`required_unless`** (field-level, alongside `required`): a mapping of
 field → value that waives `required` when every listed field holds that
 value — e.g. `artworks.date` is `required: true, required_unless:
@@ -2684,17 +2704,26 @@ parco add <category>                       # interactive wizard, one field at a 
 parco add <category> --field value ...     # flags pre-fill wizard defaults, don't replace it
 parco edit <category> --search "<text>"    # substring search, pick from numbered matches
 parco delete <category> --search "<text>"  # confirm once; git history is the undo mechanism
-parco list <category>                             # read-only: every row's summary line
+parco list <category>                             # read-only: a table of the category's list_fields
+parco list <category> --fields <a,b,c>|all [--lang en|fr]  # other columns, for this call only
 parco list <category> --order-by <field> [--desc] # read-only: sorted by any one field
 parco list <category> --format citation [--style apa|chicago-author-date|mla|<path.csl>]
 parco list <category> --format text|markdown [--view <view>] [--lang en|fr]
 parco list <category> [filtering options — see Filtering, above: --search/--filter/--after/--before]
 ```
 `list` is purely read-only — no wizard, no confirm, no write — and shares
-`edit`/`delete`'s substring search plus the same generic summary line
-(`id` + `required` + `require_one_of` fields) that their numbered pickers
-already show; if `--order-by` names a field outside that set, `list`
-shows it too, so the sort criterion is always visible. `--order-by` is
+`edit`/`delete`'s substring search. Its default `--format table` prints a
+column-aligned table (the same layout as `parco query`) whose columns
+are the schema's `list_fields` (see Category schemas); `--fields a,b,c`
+replaces them for one call and `--fields all` shows every field. If
+`--order-by` or a derived `--filter` names a field outside those
+columns, `list` adds it, so the sort criterion is always visible.
+`--lang` picks the language bilingual columns resolve to (default:
+`parco.yaml`'s `language`, else `en`). When stdout is a terminal, long
+cells are cut with `…` (widest column first) so the table fits; piped
+output is never truncated. `parco.yaml` can set the default format —
+`list: {format: text}` — which `--format` overrides; `text`/`markdown`
+for a category no view reads fall back to the table. `--order-by` is
 type-aware — numeric for `type: int`, chronological (via the same ISO
 partial-date parsing used everywhere else) for `type: date`, otherwise a
 case-insensitive string sort — and a blank/unparseable value always sorts
@@ -2783,14 +2812,14 @@ Wizard behavior:
 - Same wizard code path serves both `add` and `edit` (edit pre-fills
   current values, sourced by search — see below).
 
-### Finding a row to edit or delete (substring search, no display-field config)
+### Finding a row to edit or delete (substring search, picked from a table)
 `--search "<text>"` matches case-insensitively as a substring against
 every field's value except `comment` — no per-category "display field"
 concept needed.
-Matches are shown as a numbered list; each row's summary line shows its
-`id` plus every field that's either declared `required` or belongs to a
-`require_one_of` group and is non-blank for that row (so a proper-noun-
-only title still shows, without listing every optional field). The user
+Matches are shown as a numbered table with the same columns as `parco
+list` (the schema's `list_fields`, minus derived fields, which pickers
+don't compute, and any unknown names, so a bad `list_fields` never
+blocks editing). The user
 picks a number; `edit` re-enters the wizard pre-filled with that row's
 values, `delete` asks one confirmation and removes the row.
 
@@ -3198,3 +3227,11 @@ up in whichever future plan next touches the area:
    still needs to be built and tested against a real exported file —
    the structure and category mapping are documented, but the parser
    itself doesn't exist yet.
+3. **Declared translatable fields.** Bilingual fields are a naming
+   convention today — `<name>_en`/`<name>_fr`, detected at render time
+   by `templating.resolve_field` — with `en`/`fr` hardcoded. A cleaner
+   model would declare them (`{name: title, translatable: true}`),
+   expand them to one column per language taken from `parco.yaml`, and
+   give lint and the wizard a real answer to "is this field bilingual?".
+   It touches every schema, the CSV columns, import, the wizard and
+   views, so it needs its own design.
