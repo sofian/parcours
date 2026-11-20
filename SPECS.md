@@ -1432,7 +1432,7 @@ fields:
   - {name: event_en}
   - {name: event_fr}                                                # enclosing event, if any (e.g. a colloquium inside a congress)
   - {name: series}                                                  # the recurring event it's an edition of, if any — for grouping and counting, not displayed
-  - {name: format,        vocab: event_format}                      # conference / symposium / colloquium / study-day / workshop / seminar-series / festival
+  - {name: format,        vocab: event_format}                      # conference / symposium / colloquium / study-day / workshop / seminar-series / festival / exhibition / program
   - {name: organization,  glossary: organization}                   # who officially organized it, e.g. a research centre or network
   - {name: role,          glossary: role}                           # free text — your part, e.g. "Co-organizer, as co-director"
   - {name: selection,     vocab: selection}                         # refereed when accepted through a call; organized when nobody outside selected it
@@ -1771,7 +1771,7 @@ artwork_status: [in-progress, completed]
 presentation_format: [talk, keynote, panel, round-table, workshop, poster]
 presentation_role: [speaker, organizer, moderator, facilitator]
 selection: [invited, refereed, organized]                        # shared: publications, presentations, events
-event_format: [conference, symposium, colloquium, study-day, workshop, seminar-series, festival]
+event_format: [conference, symposium, colloquium, study-day, workshop, seminar-series, festival, exhibition, program]
 exhibition_format: [exhibition, showcase, performance]
 
 student_role: [principal-supervisor, co-supervisor]
