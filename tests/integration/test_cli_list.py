@@ -5,6 +5,15 @@ from parcours.cli.main import app
 runner = CliRunner()
 
 
+def _ids(stdout):
+    """First-column values of a parco list table (skips header + rule)."""
+    return [line.split("|")[0].strip() for line in stdout.splitlines()[2:] if "|" in line]
+
+
+def _header(stdout):
+    return [cell.strip() for cell in stdout.splitlines()[0].split("|")]
+
+
 def _setup_data_repo(tmp_path):
     (tmp_path / "parco.yaml").write_text("name: test-repo\n")
     (tmp_path / "categories").mkdir()
@@ -137,10 +146,7 @@ def test_list_order_by_date_is_ascending_with_blanks_last(tmp_path, monkeypatch)
     result = runner.invoke(app, ["list", "presentations", "--order-by", "event_date"])
 
     assert result.exit_code == 0, result.stdout
-    lines = [line for line in result.stdout.splitlines() if line.strip()]
-    assert [line.split(",")[0] for line in lines] == [
-        "id=b2", "id=a1", "id=c3", "id=d4",
-    ]
+    assert _ids(result.stdout) == ["b2", "a1", "c3", "d4"]
 
 
 def test_list_order_by_date_desc_still_puts_blanks_last(tmp_path, monkeypatch):
@@ -150,10 +156,7 @@ def test_list_order_by_date_desc_still_puts_blanks_last(tmp_path, monkeypatch):
     result = runner.invoke(app, ["list", "presentations", "--order-by", "event_date", "--desc"])
 
     assert result.exit_code == 0, result.stdout
-    lines = [line for line in result.stdout.splitlines() if line.strip()]
-    assert [line.split(",")[0] for line in lines] == [
-        "id=c3", "id=a1", "id=b2", "id=d4",
-    ]
+    assert _ids(result.stdout) == ["c3", "a1", "b2", "d4"]
 
 
 def test_list_order_by_int_field_sorts_numerically_not_lexically(tmp_path, monkeypatch):
@@ -165,9 +168,8 @@ def test_list_order_by_int_field_sorts_numerically_not_lexically(tmp_path, monke
     result = runner.invoke(app, ["list", "presentations", "--order-by", "weight"])
 
     assert result.exit_code == 0, result.stdout
-    lines = [line for line in result.stdout.splitlines() if line.strip()]
-    ids_with_weight = [line.split(",")[0] for line in lines if "weight=" in line]
-    assert ids_with_weight == ["id=a1", "id=d4"]
+    assert "weight" in _header(result.stdout)
+    assert _ids(result.stdout) == ["a1", "d4", "b2", "c3"]
 
 
 def test_list_order_by_unknown_field_exits_cleanly(tmp_path, monkeypatch):
@@ -344,8 +346,8 @@ def test_list_filter_flag(tmp_path, monkeypatch):
     result = runner.invoke(app, ["list", "presentations", "--filter", "weight=5"])
 
     assert result.exit_code == 0, result.stdout
-    assert "id=a1" in result.stdout
-    assert "id=d4" not in result.stdout
+    assert "a1" in _ids(result.stdout)
+    assert "d4" not in _ids(result.stdout)
 
 
 def _setup_date_filter_repo(tmp_path):
@@ -385,9 +387,9 @@ def test_list_after_before(tmp_path, monkeypatch):
     result = runner.invoke(app, ["list", "presentations", "--after", "2020", "--before", "2022"])
 
     assert result.exit_code == 0, result.stdout
-    assert "id=a1" in result.stdout
-    assert "id=b2" not in result.stdout
-    assert "id=c3" not in result.stdout
+    assert "a1" in _ids(result.stdout)
+    assert "b2" not in _ids(result.stdout)
+    assert "c3" not in _ids(result.stdout)
 
 
 def test_list_after_with_no_date_field_exits_cleanly(tmp_path, monkeypatch):
@@ -456,7 +458,7 @@ def test_list_text_format_renders_rows_through_category_view(tmp_path, monkeypat
     assert "Glow, Germany, Nov 20–22, 2024." in result.stdout
     # The default view formats every row; its filter only applies when picked with --view.
     assert "Pulse, May 3, 2023–." in result.stdout
-    assert "id=" not in result.stdout
+    assert "id |" not in result.stdout
 
 
 def test_list_text_format_follows_language(tmp_path, monkeypatch):
@@ -512,7 +514,7 @@ def test_list_text_format_without_view_falls_back_to_summary(tmp_path, monkeypat
     result = runner.invoke(app, ["list", "widgets", "--format", "text"])
 
     assert result.exit_code == 0
-    assert "id=abc123" in result.stdout
+    assert "abc123" in _ids(result.stdout)
     assert "No view in views.yaml reads 'widgets'" in result.output
 
 
@@ -555,3 +557,141 @@ def test_list_markdown_format_keeps_citation_emphasis(tmp_path, monkeypatch):
 
     assert result.stdout.startswith("- ")
     assert "*Journal of Widgets*" in result.stdout
+
+
+def _setup_table_repo(tmp_path, parco_yaml="name: test-repo\n", list_fields="[title, status]"):
+    (tmp_path / "parco.yaml").write_text(parco_yaml)
+    (tmp_path / "categories").mkdir()
+    (tmp_path / "categories" / "widgets.yaml").write_text(f"""
+name: widgets
+handler: generic
+fields:
+  - {{name: id, generated: true}}
+  - {{name: title_en}}
+  - {{name: title_fr}}
+  - {{name: status, required: true, vocab: widget_status}}
+  - {{name: end_date, type: date, precision: year}}
+list_fields: {list_fields}
+""")
+    (tmp_path / "vocab.yaml").write_text("widget_status: [draft, published]\n")
+    (tmp_path / "entries").mkdir()
+    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n")
+    (tmp_path / "entries" / "widgets.csv").write_text(
+        "id,title_en,title_fr,status,end_date\n"
+        "abc123,First Widget,Premier gadget,draft,2024\n"
+        f"def456,{'Long ' * 60}Widget,,published,\n",
+        encoding="utf-8",
+    )
+    return tmp_path
+
+
+def test_list_prints_a_table_with_list_fields_columns(tmp_path, monkeypatch):
+    monkeypatch.chdir(_setup_table_repo(tmp_path))
+
+    result = runner.invoke(app, ["list", "widgets"])
+
+    assert result.exit_code == 0, result.stdout
+    assert _header(result.stdout) == ["id", "title", "status"]
+    assert "First Widget" in result.stdout
+    assert _ids(result.stdout) == ["abc123", "def456"]
+
+
+def test_list_fields_flag_overrides_columns(tmp_path, monkeypatch):
+    monkeypatch.chdir(_setup_table_repo(tmp_path))
+
+    result = runner.invoke(app, ["list", "widgets", "--fields", "status,end_date"])
+
+    assert result.exit_code == 0, result.stdout
+    assert _header(result.stdout) == ["id", "status", "end_date"]
+    assert "2024" in result.stdout
+
+
+def test_list_fields_all_shows_every_field(tmp_path, monkeypatch):
+    monkeypatch.chdir(_setup_table_repo(tmp_path))
+
+    result = runner.invoke(app, ["list", "widgets", "--fields", "all"])
+
+    assert result.exit_code == 0, result.stdout
+    assert _header(result.stdout) == ["id", "title_en", "title_fr", "status", "end_date"]
+
+
+def test_list_unknown_field_in_fields_exits_2(tmp_path, monkeypatch):
+    monkeypatch.chdir(_setup_table_repo(tmp_path))
+
+    result = runner.invoke(app, ["list", "widgets", "--fields", "title,bogus"])
+
+    assert result.exit_code == 2
+    assert "bogus" in result.output
+
+
+def test_list_fields_rejected_with_text_format(tmp_path, monkeypatch):
+    monkeypatch.chdir(_setup_table_repo(tmp_path))
+
+    result = runner.invoke(app, ["list", "widgets", "--format", "text", "--fields", "status"])
+
+    assert result.exit_code == 2
+    assert "--fields needs --format table" in result.output
+
+
+def test_list_lang_picks_french_title(tmp_path, monkeypatch):
+    monkeypatch.chdir(_setup_table_repo(tmp_path))
+
+    result = runner.invoke(app, ["list", "widgets", "--lang", "fr"])
+
+    assert result.exit_code == 0, result.stdout
+    assert "Premier gadget" in result.stdout
+    assert "First Widget" not in result.stdout
+
+
+def test_list_table_defaults_to_repo_language(tmp_path, monkeypatch):
+    monkeypatch.chdir(_setup_table_repo(tmp_path, parco_yaml="name: t\nlanguage: fr\n"))
+
+    result = runner.invoke(app, ["list", "widgets"])
+
+    assert "Premier gadget" in result.stdout
+
+
+def test_list_default_format_from_parco_yaml(tmp_path, monkeypatch):
+    monkeypatch.chdir(_setup_table_repo(tmp_path, parco_yaml="name: t\nlist: {format: text}\n"))
+
+    result = runner.invoke(app, ["list", "widgets"])
+
+    assert result.exit_code == 0, result.output
+    # No view reads widgets, so text falls back to the table — but the notice proves text was chosen.
+    assert "No view in views.yaml reads 'widgets'" in result.output
+
+
+def test_list_invalid_default_format_in_parco_yaml_exits_2(tmp_path, monkeypatch):
+    monkeypatch.chdir(_setup_table_repo(tmp_path, parco_yaml="name: t\nlist: {format: xml}\n"))
+
+    result = runner.invoke(app, ["list", "widgets"])
+
+    assert result.exit_code == 2
+    assert "Unknown format" in result.output
+
+
+def test_list_piped_output_is_not_truncated(tmp_path, monkeypatch):
+    monkeypatch.chdir(_setup_table_repo(tmp_path))
+
+    result = runner.invoke(app, ["list", "widgets"])
+
+    assert ("Long " * 60) + "Widget" in result.stdout
+
+
+def test_list_order_by_field_is_added_as_column(tmp_path, monkeypatch):
+    monkeypatch.chdir(_setup_table_repo(tmp_path))
+
+    result = runner.invoke(app, ["list", "widgets", "--order-by", "end_date"])
+
+    assert _header(result.stdout) == ["id", "title", "status", "end_date"]
+
+
+def test_list_bad_list_fields_does_not_block_text_view(tmp_path, monkeypatch):
+    repo = _setup_text_repo(tmp_path)
+    schema_path = repo / "categories" / "shows.yaml"
+    schema_path.write_text(schema_path.read_text() + "list_fields: [bogus]\n")
+    monkeypatch.chdir(repo)
+
+    result = runner.invoke(app, ["list", "shows", "--format", "text"])
+
+    assert result.exit_code == 0, result.output

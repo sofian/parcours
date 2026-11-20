@@ -41,6 +41,7 @@ from ..core.init import (
 )
 from ..core.dates import InvalidDateError, inferred_end, inferred_start, parse_partial_date
 from ..core.lint import ConfigError, run_lint
+from ..core.listing import ALL_FIELDS, UnknownListField, list_cells, list_columns
 from ..core.profiles import load_profile
 from ..core.rates import (
     RefreshResult,
@@ -69,6 +70,7 @@ from ..core.translations import (
     translations_csv_path,
 )
 from ..core.views import load_views
+from .table import render_table, terminal_width
 from ..core.vocab import VocabError, load_vocab
 from .discovery import (
     CategoryHelpCommand,
@@ -781,15 +783,20 @@ def list_command(
     after: str = typer.Option(None, "--after", help="Inclusive lower bound on the category's date field"),
     before: str = typer.Option(None, "--before", help="Inclusive upper bound on the category's date field"),
     fmt: str = typer.Option(
-        "table", "--format",
-        help="Output format: table, citation, text (readable lines via views.yaml) or markdown (text as bullets)",
+        None, "--format",
+        help="Output format: table, citation, text (readable lines via views.yaml) or markdown (text as bullets) "
+             "[default: parco.yaml's list.format, else table]",
+    ),
+    fields_flag: str = typer.Option(
+        None, "--fields",
+        help="Table columns, comma-separated, or 'all' (default: the category's list_fields)",
     ),
     style: str = typer.Option(None, "--style", help="Citation style: apa, chicago-author-date, mla, or a path to a .csl file"),
     view_name: str = typer.Option(
         None, "--view", help="views.yaml view for text/markdown (default: the one named after the category); applies its filter",
     ),
     language: str = typer.Option(
-        None, "--lang", help="Language for text/markdown (default: parco.yaml's language, else en)",
+        None, "--lang", help="Language for table/text/markdown (default: parco.yaml's language, else en)",
     ),
 ):
     """List entries in a category, optionally filtered/sorted, as summaries, citations or readable text."""
@@ -800,14 +807,23 @@ def list_command(
         raise typer.Exit(code=0)
 
     schema = _load_schema_or_exit(data_dir, category)
+    repo_config = load_repo_config(data_dir)
+    fmt = fmt or (repo_config.get("list") or {}).get("format") or "table"
 
     if fmt not in ("table", "citation", "text", "markdown"):
         typer.echo(f"Unknown format: '{fmt}' (expected table, citation, text or markdown)")
         raise typer.Exit(code=2)
     readable = fmt in ("text", "markdown")
-    if (view_name or language) and not readable:
-        typer.echo("--view and --lang need --format text or markdown")
+    if view_name and not readable:
+        typer.echo("--view needs --format text or markdown")
         raise typer.Exit(code=2)
+    if language and fmt == "citation":
+        typer.echo("--lang needs --format table, text or markdown")
+        raise typer.Exit(code=2)
+    if fields_flag and fmt != "table":
+        typer.echo("--fields needs --format table")
+        raise typer.Exit(code=2)
+    requested = [name.strip() for name in fields_flag.split(",") if name.strip()] if fields_flag else None
     view = _resolve_list_view(data_dir, category, view_name) if readable else None
 
     handler = None
@@ -827,8 +843,15 @@ def list_command(
 
     filter_flags = filter_flags or []
     view_filter = view.filter if view_name else {}
+    # Table columns may name derived fields too; bilingual base names
+    # (`title`) and `all` aren't schema fields but need no handler.
+    # A table prints for `table`, and for text/markdown with no view to render through.
+    shows_table = fmt != "citation" and view is None
+    column_names = (requested or schema.list_fields) if shows_table else []
+    column_names = [n for n in column_names if n != ALL_FIELDS and n not in schema.bilingual_bases()]
     derived_handler, derived_fields = _derived_handler(
-        data_dir, schema, [*_filter_field_names(filter_flags), *view_filter, *([order_by] if order_by else [])],
+        data_dir, schema,
+        [*_filter_field_names(filter_flags), *view_filter, *([order_by] if order_by else []), *column_names],
     )
     if order_by and schema.get_field(order_by) is None and order_by not in derived_fields:
         _exit_unknown_field(schema, order_by, extra=derived_fields)
@@ -840,10 +863,21 @@ def list_command(
     stored_filters, derived_filters = _split_derived_filters(schema, filters)
     date_range = _resolve_date_range(schema, after, before)
 
+    # Derived fields aren't in the default columns; show the ones asked about.
+    extra_fields = [*([order_by] if order_by else []), *derived_filters]
+    columns = []
+    if shows_table:
+        try:
+            columns = list_columns(schema, requested=requested, extra=extra_fields, derived=derived_fields)
+        except UnknownListField as exc:
+            _exit_unknown_field(schema, exc.names[0], extra=derived_fields)
+
     rows = query_category_rows(data_dir, category, filters=stored_filters or None, date_range=date_range)
     if search:
         rows = search_rows(rows, search)
-    if derived_handler is not None and (derived_filters or order_by in derived_fields):
+    if derived_handler is not None and (
+        derived_filters or order_by in derived_fields or any(c in derived_fields for c in columns)
+    ):
         rows = _add_derived_values(derived_handler, rows, derived_filters)
     if order_by:
         rows = order_rows(schema, rows, order_by, descending=desc)
@@ -856,9 +890,8 @@ def list_command(
         _print_citations(data_dir, rows, handler, style)
         return
 
+    lang = language or repo_config.get("language", "en")
     if view is not None:
-        repo_config = load_repo_config(data_dir)
-        lang = language or repo_config.get("language", "en")
         markdown = fmt == "markdown"
         citation_style = style or repo_config.get("citation_style", "apa")
         try:
@@ -871,10 +904,8 @@ def list_command(
             typer.echo(f"{bullet}{line}")
         return
 
-    # Derived fields aren't in the default summary; show the ones asked about.
-    extra_fields = [*([order_by] if order_by else []), *derived_filters] or None
-    for row in rows:
-        typer.echo(row_summary(schema, row, extra_fields=extra_fields))
+    cells = [list_cells(row, columns, lang) for row in rows]
+    typer.echo(render_table(columns, cells, terminal_width()))
 
 
 def _resolve_list_view(data_dir: Path, category: str, view_name: str | None):

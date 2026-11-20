@@ -7,6 +7,15 @@ from parcours.cli.main import app
 runner = CliRunner()
 
 
+def _ids(stdout):
+    """First-column values of a parco list table (skips header + rule)."""
+    return [line.split("|")[0].strip() for line in stdout.splitlines()[2:] if "|" in line]
+
+
+def _header(stdout):
+    return [cell.strip() for cell in stdout.splitlines()[0].split("|")]
+
+
 def _setup_publications_repo(tmp_path):
     (tmp_path / "parco.yaml").write_text("name: test-repo\n")
     (tmp_path / "categories").mkdir()
@@ -48,9 +57,9 @@ def test_list_filters_on_a_derived_field(tmp_path, monkeypatch):
     result = runner.invoke(app, ["list", "publications", "--filter", "type=book"])
 
     assert result.exit_code == 0, result.stdout
-    assert "id=p1" in result.stdout
-    assert "id=p3" in result.stdout
-    assert "id=p2" not in result.stdout
+    assert "p1" in _ids(result.stdout)
+    assert "p3" in _ids(result.stdout)
+    assert "p2" not in _ids(result.stdout)
 
 
 def test_list_shows_the_derived_field_it_filtered_on(tmp_path, monkeypatch):
@@ -58,7 +67,8 @@ def test_list_shows_the_derived_field_it_filtered_on(tmp_path, monkeypatch):
 
     result = runner.invoke(app, ["list", "publications", "--filter", "type=book"])
 
-    assert "type=book" in result.stdout
+    assert "type" in _header(result.stdout)
+    assert "book" in result.stdout
 
 
 def test_list_combines_derived_and_stored_filters(tmp_path, monkeypatch):
@@ -69,8 +79,8 @@ def test_list_combines_derived_and_stored_filters(tmp_path, monkeypatch):
     )
 
     assert result.exit_code == 0, result.stdout
-    assert "id=p1" in result.stdout
-    assert "id=p3" not in result.stdout
+    assert "p1" in _ids(result.stdout)
+    assert "p3" not in _ids(result.stdout)
 
 
 def test_list_orders_by_a_derived_field(tmp_path, monkeypatch):
@@ -79,8 +89,7 @@ def test_list_orders_by_a_derived_field(tmp_path, monkeypatch):
     result = runner.invoke(app, ["list", "publications", "--order-by", "type"])
 
     assert result.exit_code == 0, result.stdout
-    ids = [line.split(",")[0] for line in result.stdout.splitlines() if line.startswith("id=")]
-    assert ids[-1] == "id=p2"
+    assert _ids(result.stdout)[-1] == "p2"
 
 
 def test_list_unknown_filter_suggests_the_derived_field(tmp_path, monkeypatch):
