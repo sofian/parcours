@@ -1132,3 +1132,15 @@ def test_a_range_that_starts_and_ends_on_the_same_day_shows_as_one_date(tmp_path
     entries = _grants_entries(tmp_path, monkeypatch, [("g1", "A", "2020-03-12", "2020-03-12")])
     assert entries[0]["date"] == "2020-03-12"
     assert "start_date" not in entries[0] and "end_date" not in entries[0]
+
+
+def test_build_reports_a_schema_collision_as_a_build_error(tmp_path, monkeypatch):
+    repo = _setup_data_repo(tmp_path)
+    (repo / "categories" / "clash.yaml").write_text(
+        "name: clash\nfields:\n  - {name: id, generated: true}\n  - {name: title}\n  - {name: title_en}\n"
+    )
+    profile = Profile(meta={"language": "en", "identity_variant": "academic", "theme": "sb2nov"}, sections=[])
+    monkeypatch.setattr("parcours.core.build.load_views", lambda path: {})
+
+    with pytest.raises(BuildError, match="collides"):
+        build_rendercv_data(repo, profile)

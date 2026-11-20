@@ -53,7 +53,7 @@ from ..core.rates import (
     unconverted_rows,
 )
 from ..core.repo import DataRepoNotFound, find_data_repo, load_repo_config
-from ..core.schema import CategorySchema, load_all_schemas
+from ..core.schema import CategorySchema, SchemaError, load_all_schemas
 from ..core.stats import (
     STATISTICS, Measure, UnknownStatistic, UnknownStatsField, active_year_counts, aggregate_counts, group_key,
     has_end_date, number, overlaps_window, resolve_statistics, row_interval, row_year, summarize,
@@ -157,7 +157,7 @@ def lint(
 
 def _run_lint_fix(data_dir: Path, category: str | None) -> None:
     try:
-        result = fill_missing_ids(data_dir, load_all_schemas(data_dir / "categories"), category)
+        result = fill_missing_ids(data_dir, _load_schemas_or_exit(data_dir), category)
     except CommitFailed as exc:
         typer.echo(f"The ids were written but not committed: {exc}")
         raise typer.Exit(code=1)
@@ -197,7 +197,7 @@ def _run_lint_fix_interactive(data_dir: Path, issues: list) -> None:
             typer.echo(f"Config error: {exc}")
             raise typer.Exit(code=2)
 
-        schemas = load_all_schemas(data_dir / "categories")
+        schemas = _load_schemas_or_exit(data_dir)
         handlers: dict[str, CategoryHandler] = {}
         rows_by_category: dict[str, list[dict]] = {}
         groups: dict[tuple[str, str], list] = {}
@@ -652,7 +652,7 @@ def _ensure_rates(data_dir: Path, schema: CategorySchema, rows: list[dict]) -> N
 
 def _ensure_rates_for_all(data_dir: Path) -> None:
     try:
-        schemas = load_all_schemas(data_dir / "categories")
+        schemas = _load_schemas_or_exit(data_dir)
     except Exception:
         return
     rates = load_rates(data_dir)
@@ -718,7 +718,7 @@ def schema(
         raise typer.Exit(code=2)
 
     if category is None:
-        summaries = category_summaries(data_dir, load_all_schemas(data_dir / "categories"))
+        summaries = category_summaries(data_dir, _load_schemas_or_exit(data_dir))
         if fmt == "json":
             typer.echo(json.dumps([dataclasses.asdict(s) for s in summaries], indent=2))
             return
@@ -808,7 +808,12 @@ def list_command(
 
     schema = _load_schema_or_exit(data_dir, category)
     repo_config = load_repo_config(data_dir)
-    fmt = fmt or (repo_config.get("list") or {}).get("format") or "table"
+    list_config = repo_config.get("list") or {}
+    if not isinstance(list_config, dict):
+        typer.echo("parco.yaml: 'list' must be a mapping, e.g. list: {format: text}")
+        raise typer.Exit(code=2)
+    # Naming columns asks for a table, whatever parco.yaml's default.
+    fmt = fmt or ("table" if fields_flag else list_config.get("format")) or "table"
 
     if fmt not in ("table", "citation", "text", "markdown"):
         typer.echo(f"Unknown format: '{fmt}' (expected table, citation, text or markdown)")
@@ -933,7 +938,7 @@ def _resolve_list_view(data_dir: Path, category: str, view_name: str | None):
 
 def _citation_capable_categories(data_dir: Path) -> list[str]:
     capable = []
-    for name, category_schema in sorted(load_all_schemas(data_dir / "categories").items()):
+    for name, category_schema in sorted(_load_schemas_or_exit(data_dir).items()):
         category_handler = load_handler(category_schema, HandlerContext(data_dir=data_dir))
         if isinstance(category_handler, PublicationsHandler):
             capable.append(name)
@@ -978,7 +983,7 @@ def _print_citations(
 
 
 def _available_categories(data_dir: Path) -> list[str]:
-    return sorted(load_all_schemas(data_dir / "categories").keys())
+    return sorted(_load_schemas_or_exit(data_dir).keys())
 
 
 def _print_available_categories(data_dir: Path) -> None:
@@ -986,8 +991,18 @@ def _print_available_categories(data_dir: Path) -> None:
         typer.echo(f"  {name}")
 
 
+def _load_schemas_or_exit(data_dir: Path) -> dict[str, CategorySchema]:
+    """Every category schema, or a clean config error (e.g. a field
+    colliding with a bilingual pair) instead of a traceback."""
+    try:
+        return load_all_schemas(data_dir / "categories")
+    except SchemaError as exc:
+        typer.echo(f"Config error: {exc}")
+        raise typer.Exit(code=2)
+
+
 def _load_schema_or_exit(data_dir: Path, category: str) -> CategorySchema:
-    schemas = load_all_schemas(data_dir / "categories")
+    schemas = _load_schemas_or_exit(data_dir)
     if category not in schemas:
         typer.echo(f"Unknown category: '{category}'.")
         suggestions = close_matches(category, list(schemas))

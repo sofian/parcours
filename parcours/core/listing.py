@@ -43,14 +43,18 @@ def list_columns(
     """Ordered column names, always starting with `id`, without duplicates.
     `requested` (from `--fields`) replaces `list_fields`; `["all"]` means
     every schema field. `extra` names are appended when not already shown."""
-    if requested is None:
-        base = schema.list_fields or _fallback_fields(schema)
+    known = known_list_names(schema, derived or [])
+    if requested is None and not schema.list_fields:
+        # The fallback isn't something the user chose to list, so a typo in
+        # `require_one_of` (lint's business) just drops that column.
+        base = [name for name in _fallback_fields(schema) if name in known]
+    elif requested is None:
+        base = schema.list_fields
     elif requested == [ALL_FIELDS]:
         base = schema.field_names()
     else:
         base = requested
 
-    known = known_list_names(schema, derived or [])
     unknown = [name for name in base if name != "id" and name not in known]
     if unknown:
         raise UnknownListField(unknown)

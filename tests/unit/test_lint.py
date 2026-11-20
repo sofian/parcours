@@ -293,3 +293,12 @@ def test_lint_flags_unknown_list_fields(tmp_path):
     assert issues[0].category == "widgets"
     assert issues[0].field == "list_fields"
     assert "bogus" in issues[0].message
+
+
+def test_lint_reports_no_list_fields_issue_without_list_fields(tmp_path):
+    repo = _setup_data_repo(tmp_path)
+    schema_path = repo / "categories" / "widgets.yaml"
+    schema_path.write_text(schema_path.read_text() + "require_one_of:\n  - [title_en, titel_fr]\n")
+    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,A Widget,draft\n")
+
+    assert [i for i in run_lint(repo) if i.field == "list_fields"] == []

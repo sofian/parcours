@@ -101,6 +101,8 @@ def _check_exchange_rate(data_dir: Path, schema: CategorySchema, row: dict, rate
 
 def _check_list_fields(schema: CategorySchema, derived: list[str]) -> list[LintIssue]:
     """One issue per schema whose `list_fields` names unknown fields."""
+    if not schema.list_fields:
+        return []
     try:
         list_columns(schema, derived=derived)
     except UnknownListField as exc:

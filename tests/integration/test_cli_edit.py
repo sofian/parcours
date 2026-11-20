@@ -92,3 +92,18 @@ def test_edit_cancel_at_picker_exits_cleanly(tmp_path, monkeypatch):
 
     assert result.exit_code == 0
     assert "Nothing selected" in result.stdout
+
+
+def test_edit_picker_survives_unknown_require_one_of_name(tmp_path, monkeypatch):
+    from parcours.cli import wizard
+    from parcours.core.schema import CategorySchema, FieldSpec
+
+    schema = CategorySchema(
+        name="widgets",
+        fields=[FieldSpec(name="id", generated=True), FieldSpec(name="title_en")],
+        require_one_of=[["title_en", "titel_fr"]],
+    )
+    monkeypatch.setattr(wizard.typer, "prompt", lambda *a, **k: "1")
+    monkeypatch.setattr(wizard.typer, "echo", lambda *a, **k: None)
+
+    assert wizard.pick_row(schema, [{"id": "abc123", "title_en": "A"}])["id"] == "abc123"

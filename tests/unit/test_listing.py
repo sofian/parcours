@@ -74,3 +74,9 @@ def test_cells_resolve_bilingual_with_fallback():
 
 def test_cells_blank_for_missing_values():
     assert list_cells({"id": "a1"}, ["id", "end_date"], "en") == {"id": "a1", "end_date": ""}
+
+
+def test_fallback_skips_unknown_require_one_of_names():
+    # Older repos have no list_fields; a typo in require_one_of must not block listing.
+    schema = _schema(list_fields=[], require_one_of=[["title_en", "titel_fr"]])
+    assert list_columns(schema) == ["id", "funder", "role", "title_en"]

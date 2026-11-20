@@ -21,7 +21,7 @@ from .identity import load_identity, resolve_identity, resolve_identity_extra
 from .lint import run_lint
 from .names import parse_person_list
 from .profiles import Profile
-from .schema import load_all_schemas
+from .schema import SchemaError, load_all_schemas
 from .templating import resolve_template
 from .translations import load_translations, translations_csv_path
 from .views import ViewSpec, load_views
@@ -386,7 +386,10 @@ def build_rendercv_data(data_dir: Path, profile: Profile) -> dict:
     """Assembles the full RenderCV-YAML-ready dict for one profile. Pure
     (no subprocess, no writing) — the caller writes it to a file and
     invokes `rendercv render` separately."""
-    schemas = load_all_schemas(data_dir / "categories")
+    try:
+        schemas = load_all_schemas(data_dir / "categories")
+    except SchemaError as exc:
+        raise BuildError(f"Config error: {exc}") from exc
     views = load_views(data_dir / "views.yaml")
     translations = load_translations(translations_csv_path(data_dir))
     identity = load_identity(data_dir / "identity.yaml")

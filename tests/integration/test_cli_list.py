@@ -695,3 +695,34 @@ def test_list_bad_list_fields_does_not_block_text_view(tmp_path, monkeypatch):
     result = runner.invoke(app, ["list", "shows", "--format", "text"])
 
     assert result.exit_code == 0, result.output
+
+
+def test_list_schema_collision_is_a_clean_config_error(tmp_path, monkeypatch):
+    repo = _setup_table_repo(tmp_path)
+    schema_path = repo / "categories" / "widgets.yaml"
+    schema_path.write_text(schema_path.read_text().replace("  - {name: status,", "  - {name: title}\n  - {name: status,"))
+    monkeypatch.chdir(repo)
+
+    result = runner.invoke(app, ["list", "widgets"])
+
+    assert result.exit_code == 2
+    assert "Config error" in result.output
+    assert "title_en" in result.output
+
+
+def test_list_fields_implies_table_over_parco_yaml_text_default(tmp_path, monkeypatch):
+    monkeypatch.chdir(_setup_table_repo(tmp_path, parco_yaml="name: t\nlist: {format: text}\n"))
+
+    result = runner.invoke(app, ["list", "widgets", "--fields", "status"])
+
+    assert result.exit_code == 0, result.output
+    assert _header(result.stdout) == ["id", "status"]
+
+
+def test_list_config_that_is_not_a_mapping_is_a_clean_error(tmp_path, monkeypatch):
+    monkeypatch.chdir(_setup_table_repo(tmp_path, parco_yaml="name: t\nlist: text\n"))
+
+    result = runner.invoke(app, ["list", "widgets"])
+
+    assert result.exit_code == 2
+    assert "parco.yaml" in result.output
