@@ -57,6 +57,11 @@ class DedupRule:
     outcome: str
 
 
+class SchemaError(ValueError):
+    """A category schema that can't be used as written (e.g. a plain field
+    colliding with a bilingual pair of the same base name)."""
+
+
 @dataclass
 class CategorySchema:
     name: str
@@ -65,9 +70,18 @@ class CategorySchema:
     options: dict = field(default_factory=dict)
     dedup: list[DedupRule] = field(default_factory=list)
     require_one_of: list[list[str]] = field(default_factory=list)
+    list_fields: list[str] = field(default_factory=list)   # default `parco list` columns, in order (id is implicit)
 
     def field_names(self) -> list[str]:
         return [f.name for f in self.fields]
+
+    def bilingual_bases(self) -> set[str]:
+        """Base names `x` with an `x_en` or `x_fr` field — the names a bare
+        `{x}` resolves bilingually (see `templating.resolve_field`)."""
+        return {
+            f.name[:-3] for f in self.fields
+            if f.name.endswith(("_en", "_fr")) and len(f.name) > 3
+        }
 
     def get_field(self, name: str) -> FieldSpec | None:
         for f in self.fields:
@@ -121,6 +135,13 @@ def load_category_schema(path: Path) -> CategorySchema:
         DedupRule(conditions=rule["when"], outcome=rule["as"])
         for rule in raw.get("dedup", [])
     ]
+    names = {f.name for f in fields}
+    for name in sorted(names):
+        if f"{name}_en" in names or f"{name}_fr" in names:
+            # A bare `{name}` would always resolve to the pair, never this field.
+            raise SchemaError(
+                f"{raw['name']}: field '{name}' collides with bilingual pair {name}_en/{name}_fr"
+            )
     return CategorySchema(
         name=raw["name"],
         handler=raw.get("handler", "generic"),
@@ -128,6 +149,7 @@ def load_category_schema(path: Path) -> CategorySchema:
         options=raw.get("options", {}),
         dedup=dedup,
         require_one_of=raw.get("require_one_of", []),
+        list_fields=raw.get("list_fields", []),
     )
 
 

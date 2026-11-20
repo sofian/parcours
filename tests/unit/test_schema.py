@@ -1,4 +1,6 @@
-from parcours.core.schema import CategorySchema, FieldSpec, load_category_schema, load_all_schemas
+import pytest
+
+from parcours.core.schema import CategorySchema, FieldSpec, SchemaError, load_category_schema, load_all_schemas
 
 
 def _write(path, text):
@@ -140,3 +142,50 @@ def test_skip_when_matches_case_insensitively():
 def test_field_without_skip_when_is_never_skipped():
     from parcours.core.schema import FieldSpec
     assert FieldSpec(name="status").is_skipped({"type": "affiliation"}) is False
+
+
+def test_loads_list_fields(tmp_path):
+    schema_file = _write(tmp_path / "widgets.yaml", """
+name: widgets
+fields:
+  - {name: id, generated: true}
+  - {name: title_en}
+  - {name: status}
+list_fields: [title, status]
+""")
+    assert load_category_schema(schema_file).list_fields == ["title", "status"]
+
+
+def test_list_fields_defaults_to_empty(tmp_path):
+    schema_file = _write(tmp_path / "widgets.yaml", """
+name: widgets
+fields:
+  - {name: id, generated: true}
+""")
+    assert load_category_schema(schema_file).list_fields == []
+
+
+def test_bilingual_bases(tmp_path):
+    schema_file = _write(tmp_path / "widgets.yaml", """
+name: widgets
+fields:
+  - {name: id, generated: true}
+  - {name: title_en}
+  - {name: title_fr}
+  - {name: note_en}
+  - {name: status}
+""")
+    assert load_category_schema(schema_file).bilingual_bases() == {"title", "note"}
+
+
+def test_plain_field_colliding_with_bilingual_pair_is_rejected(tmp_path):
+    schema_file = _write(tmp_path / "widgets.yaml", """
+name: widgets
+fields:
+  - {name: id, generated: true}
+  - {name: title}
+  - {name: title_en}
+  - {name: title_fr}
+""")
+    with pytest.raises(SchemaError, match="title"):
+        load_category_schema(schema_file)

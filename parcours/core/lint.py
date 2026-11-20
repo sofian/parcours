@@ -8,7 +8,7 @@ from .data import load_category_rows
 from .handlers import load_handler
 from .handlers.base import HandlerContext
 from .rates import RatesTable, convert_row, has_amount, load_rates, report_currency, row_conversion
-from .schema import CategorySchema, load_all_schemas
+from .schema import CategorySchema, SchemaError, load_all_schemas
 from .translations import TranslationsTable, load_translations, translations_csv_path
 from .validation import LintIssue, validate_common
 from .vocab import VocabError, load_vocab
@@ -132,7 +132,7 @@ def run_lint(data_dir: Path, category_filter: str | None = None) -> list[LintIss
                 issues.extend(_check_title_links(schema, row, titles))
                 if has_amount(schema):
                     issues.extend(_check_exchange_rate(data_dir, schema, row, rates))
-    except (VocabError, FileNotFoundError, KeyError) as exc:
+    except (VocabError, SchemaError, FileNotFoundError, KeyError) as exc:
         raise ConfigError(f"Config error: {exc}") from exc
 
     return issues
