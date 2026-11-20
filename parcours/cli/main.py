@@ -93,7 +93,7 @@ from .wizard import (
     confirm_and_check_duplicates,
     order_rows,
     pick_row,
-    row_summary,
+    row_label,
     search_rows,
 )
 
@@ -231,7 +231,7 @@ def _run_lint_fix_interactive(data_dir: Path, issues: list) -> None:
             row = dict(original_row)
             row_changed = False
 
-            typer.echo(f"\n{category}[{row_id}]: {row_summary(schema, row)}")
+            typer.echo(f"\n{category}[{row_id}]: {row_label(schema, row, load_repo_config(data_dir).get('language', 'en'))}")
 
             for issue in groups[(category, row_id)]:
                 field_spec = schema.get_field(issue.field) if issue.field else None
@@ -1182,7 +1182,7 @@ def edit(
     if not matches:
         typer.echo("No matching entries found.")
         raise typer.Exit(code=0)
-    row = pick_row(schema, matches)
+    row = pick_row(schema, matches, load_repo_config(data_dir).get("language", "en"))
     if row is None:
         typer.echo("Nothing selected.")
         raise typer.Exit(code=0)
@@ -1224,7 +1224,7 @@ def delete(
     if not matches:
         typer.echo("No matching entries found.")
         raise typer.Exit(code=0)
-    row = pick_row(schema, matches)
+    row = pick_row(schema, matches, load_repo_config(data_dir).get("language", "en"))
     if row is None:
         typer.echo("Nothing selected.")
         raise typer.Exit(code=0)

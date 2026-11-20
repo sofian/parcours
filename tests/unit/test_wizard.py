@@ -406,3 +406,45 @@ def test_required_date_default_matches_the_precision_floor(monkeypatch):
     ])
     values = wizard.collect_field_values(schema, {})
     assert values["start_date"] == date.today().strftime("%Y-%m")
+
+
+def test_pick_row_prints_numbered_table_with_list_fields(monkeypatch):
+    out = []
+    monkeypatch.setattr(wizard.typer, "echo", lambda s="", **k: out.append(s))
+    monkeypatch.setattr(wizard.typer, "prompt", lambda *a, **k: "")
+    schema = _schema()
+    schema.list_fields = ["title"]
+
+    wizard.pick_row(schema, [{"id": "abc123", "title_en": "A"}, {"id": "def456", "title_en": "B"}])
+
+    lines = "\n".join(out).splitlines()
+    assert [c.strip() for c in lines[0].split("|")] == ["#", "id", "title"]
+    assert lines[3].split("|")[0].strip() == "2"
+    assert "B" in lines[3]
+
+
+def test_pick_row_resolves_titles_in_the_given_language(monkeypatch):
+    out = []
+    monkeypatch.setattr(wizard.typer, "echo", lambda s="", **k: out.append(s))
+    monkeypatch.setattr(wizard.typer, "prompt", lambda *a, **k: "")
+    schema = CategorySchema(
+        name="widgets",
+        fields=[FieldSpec(name="id", generated=True), FieldSpec(name="title_en"), FieldSpec(name="title_fr")],
+        list_fields=["title"],
+    )
+
+    wizard.pick_row(schema, [{"id": "abc123", "title_en": "Widget", "title_fr": "Gadget"}], language="fr")
+
+    assert "Gadget" in "\n".join(out)
+
+
+def test_picker_columns_drop_unknown_list_fields():
+    schema = _schema()
+    schema.list_fields = ["bogus", "status"]
+    assert wizard.picker_columns(schema) == ["id", "status"]
+
+
+def test_row_label_joins_list_column_values():
+    schema = _schema()
+    schema.list_fields = ["title", "status"]
+    assert wizard.row_label(schema, {"id": "abc123", "title_en": "A Widget", "status": "draft"}) == "A Widget · draft"

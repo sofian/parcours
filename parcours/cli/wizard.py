@@ -3,13 +3,16 @@ prompting, the confirm-before-write screen, the duplicate-check prompt,
 and search/pick. CLI layer only — nothing here is imported by core (see
 SPECS.md, "Data entry" and "Finding a row to edit or delete")."""
 
+from dataclasses import replace
 from datetime import date
 
 import typer
 
 from ..core.describe import UNSEARCHED_FIELDS
 from ..core.dates import InvalidDateError, date_format_hint, date_input_problem, parse_partial_date
+from ..core.listing import known_list_names, list_cells, list_columns
 from ..core.schema import CategorySchema, FieldSpec
+from .table import render_table, terminal_width
 
 
 def _require_one_of_group(schema: CategorySchema, field_name: str) -> list[str] | None:
@@ -191,27 +194,21 @@ def confirm_and_check_duplicates(
     return True
 
 
-def _display_fields(schema: CategorySchema) -> list[str]:
-    names: list[str] = [f.name for f in schema.fields if f.required]
-    for group in schema.require_one_of:
-        for name in group:
-            if name not in names:
-                names.append(name)
-    return names
+def picker_columns(schema: CategorySchema) -> list[str]:
+    """The schema's list columns, minus names pickers can't show: unknown
+    ones (which `parco lint` reports) and handler-derived ones (pickers
+    don't load the handler) — so `list_fields` never blocks editing or
+    deleting. Falls back to the required fields if nothing is left."""
+    known = known_list_names(schema, [])
+    usable = [name for name in schema.list_fields if name in known]
+    return list_columns(replace(schema, list_fields=usable))
 
 
-def row_summary(schema: CategorySchema, row: dict, extra_fields: list[str] | None = None) -> str:
-    names = _display_fields(schema)
-    for name in extra_fields or []:
-        if name not in names:
-            names = [*names, name]
-
-    parts = [f"id={row.get('id', '')}"]
-    for name in names:
-        value = row.get(name)
-        if value:
-            parts.append(f"{name}={value}")
-    return ", ".join(parts)
+def row_label(schema: CategorySchema, row: dict, language: str = "en") -> str:
+    """One-line description of a row from its list columns (id left out),
+    e.g. for `lint --fix`'s per-row heading."""
+    cells = list_cells(row, picker_columns(schema)[1:], language)
+    return " · ".join(value for value in cells.values() if value)
 
 
 
@@ -258,15 +255,16 @@ def order_rows(schema: CategorySchema, rows: list[dict], field_name: str, descen
     return [row for _, row in sortable] + unsortable
 
 
-def pick_row(schema: CategorySchema, matches: list[dict]) -> dict | None:
+def pick_row(schema: CategorySchema, matches: list[dict], language: str = "en") -> dict | None:
     if not matches:
         # Defensive fallback: main.py checks `if not matches` itself before
         # calling pick_row, so this branch shouldn't currently be hit — but
         # keep it safe (and silent, so no caller can get a double message).
         return None
 
-    for i, row in enumerate(matches, start=1):
-        typer.echo(f"  {i}. {row_summary(schema, row)}")
+    columns = picker_columns(schema)
+    cells = [{"#": str(i), **list_cells(row, columns, language)} for i, row in enumerate(matches, start=1)]
+    typer.echo(render_table(["#", *columns], cells, terminal_width()))
 
     choice = typer.prompt("Pick a number ([Enter] to cancel)", default="", show_default=False)
     if not choice.strip():
