@@ -8,6 +8,7 @@ from .data import load_category_rows
 from .handlers import load_handler
 from .handlers.base import HandlerContext
 from .rates import RatesTable, convert_row, has_amount, load_rates, report_currency, row_conversion
+from .listing import UnknownListField, list_columns
 from .schema import CategorySchema, SchemaError, load_all_schemas
 from .translations import TranslationsTable, load_translations, translations_csv_path
 from .validation import LintIssue, validate_common
@@ -98,6 +99,18 @@ def _check_exchange_rate(data_dir: Path, schema: CategorySchema, row: dict, rate
     )]
 
 
+def _check_list_fields(schema: CategorySchema, derived: list[str]) -> list[LintIssue]:
+    """One issue per schema whose `list_fields` names unknown fields."""
+    try:
+        list_columns(schema, derived=derived)
+    except UnknownListField as exc:
+        return [LintIssue(
+            schema.name, None, "list_fields",
+            f"list_fields names unknown field(s): {', '.join(exc.names)}",
+        )]
+    return []
+
+
 def run_lint(data_dir: Path, category_filter: str | None = None) -> list[LintIssue]:
     issues: list[LintIssue] = []
 
@@ -121,6 +134,7 @@ def run_lint(data_dir: Path, category_filter: str | None = None) -> list[LintIss
                 continue
             rows = load_category_rows(data_dir, name)
             handler = load_handler(schema, HandlerContext(data_dir=data_dir))
+            issues.extend(_check_list_fields(schema, handler.derived_fields()))
             for row in rows:
                 if not (row.get("id") or "").strip():
                     issues.append(LintIssue(

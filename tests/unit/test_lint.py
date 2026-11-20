@@ -279,3 +279,17 @@ def test_warns_about_an_amount_with_no_exchange_rate_without_fetching(tmp_path):
 def test_no_exchange_rate_warning_once_the_rate_is_there(tmp_path):
     repo = _grants_repo(tmp_path, "month,from,to,rate\n2020-01,EUR,USD,1.1\n2020-01,EUR,CAD,1.45\n")
     assert run_lint(repo) == []
+
+
+def test_lint_flags_unknown_list_fields(tmp_path):
+    repo = _setup_data_repo(tmp_path)
+    schema_path = repo / "categories" / "widgets.yaml"
+    schema_path.write_text(schema_path.read_text() + "list_fields: [title, bogus]\n")
+    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,A Widget,draft\n")
+
+    issues = run_lint(repo)
+
+    assert len(issues) == 1
+    assert issues[0].category == "widgets"
+    assert issues[0].field == "list_fields"
+    assert "bogus" in issues[0].message
