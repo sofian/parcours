@@ -57,6 +57,17 @@ class DedupRule:
     outcome: str
 
 
+@dataclass
+class Lookup:
+    """`lookups: [{name: funder_type, table: organizations, match: funder,
+    field: type}]` — a read-only column taken from the `table` row whose
+    `key` equals this row's `match` value (see SPECS.md, "Lookups")."""
+    name: str
+    table: str
+    match: str
+    field: str
+
+
 class SchemaError(ValueError):
     """A category schema that can't be used as written (e.g. a plain field
     colliding with a bilingual pair of the same base name)."""
@@ -71,6 +82,7 @@ class CategorySchema:
     dedup: list[DedupRule] = field(default_factory=list)
     require_one_of: list[list[str]] = field(default_factory=list)
     list_fields: list[str] = field(default_factory=list)   # default `parco list` columns, in order (id is implicit)
+    lookups: list[Lookup] = field(default_factory=list)
 
     def field_names(self) -> list[str]:
         return [f.name for f in self.fields]
@@ -142,6 +154,7 @@ def load_category_schema(path: Path) -> CategorySchema:
             raise SchemaError(
                 f"{raw['name']}: field '{name}' collides with bilingual pair {name}_en/{name}_fr"
             )
+    lookups = [_load_lookup(raw["name"], entry, names) for entry in raw.get("lookups", [])]
     return CategorySchema(
         name=raw["name"],
         handler=raw.get("handler", "generic"),
@@ -150,7 +163,21 @@ def load_category_schema(path: Path) -> CategorySchema:
         dedup=dedup,
         require_one_of=raw.get("require_one_of", []),
         list_fields=raw.get("list_fields", []),
+        lookups=lookups,
     )
+
+
+def _load_lookup(schema_name: str, entry: dict, field_names: set[str]) -> Lookup:
+    label = entry.get("name", "?")
+    missing = [k for k in ("name", "table", "match", "field") if not entry.get(k)]
+    if missing:
+        raise SchemaError(f"{schema_name}: lookup '{label}' needs {', '.join(missing)}")
+    lookup = Lookup(entry["name"], entry["table"], entry["match"], entry["field"])
+    if lookup.name in field_names:
+        raise SchemaError(f"{schema_name}: lookup '{lookup.name}' has the same name as a field")
+    if lookup.match not in field_names:
+        raise SchemaError(f"{schema_name}: lookup '{lookup.name}' matches unknown field '{lookup.match}'")
+    return lookup
 
 
 def load_all_schemas(categories_dir: Path) -> dict[str, CategorySchema]:

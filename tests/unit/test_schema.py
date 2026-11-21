@@ -1,6 +1,6 @@
 import pytest
 
-from parcours.core.schema import CategorySchema, FieldSpec, SchemaError, load_category_schema, load_all_schemas
+from parcours.core.schema import CategorySchema, FieldSpec, Lookup, SchemaError, load_category_schema, load_all_schemas
 
 
 def _write(path, text):
@@ -189,3 +189,39 @@ fields:
 """)
     with pytest.raises(SchemaError, match="title"):
         load_category_schema(schema_file)
+
+
+def _write_grants_schema(tmp_path, lookups):
+    path = tmp_path / "grants.yaml"
+    path.write_text("name: grants\nfields:\n  - {name: id}\n  - {name: funder}\nlookups:\n" + lookups)
+    return path
+
+
+def test_schema_reads_lookups(tmp_path):
+    path = _write_grants_schema(tmp_path, "  - {name: funder_type, table: organizations, match: funder, field: type}\n")
+    schema = load_category_schema(path)
+    assert schema.lookups == [Lookup("funder_type", "organizations", "funder", "type")]
+
+
+def test_schema_without_lookups_has_none(tmp_path):
+    path = tmp_path / "grants.yaml"
+    path.write_text("name: grants\nfields:\n  - {name: id}\n")
+    assert load_category_schema(path).lookups == []
+
+
+def test_schema_rejects_a_lookup_named_like_a_field(tmp_path):
+    path = _write_grants_schema(tmp_path, "  - {name: funder, table: organizations, match: funder, field: type}\n")
+    with pytest.raises(SchemaError, match="funder"):
+        load_category_schema(path)
+
+
+def test_schema_rejects_a_lookup_matching_an_unknown_field(tmp_path):
+    path = _write_grants_schema(tmp_path, "  - {name: funder_type, table: organizations, match: sponsor, field: type}\n")
+    with pytest.raises(SchemaError, match="sponsor"):
+        load_category_schema(path)
+
+
+def test_schema_rejects_an_incomplete_lookup(tmp_path):
+    path = _write_grants_schema(tmp_path, "  - {name: funder_type, table: organizations, match: funder}\n")
+    with pytest.raises(SchemaError, match="funder_type"):
+        load_category_schema(path)
