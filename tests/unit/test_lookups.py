@@ -136,3 +136,32 @@ def test_a_csv_missing_its_match_column_does_not_break_other_queries(tmp_path):
     repo = _lookup_repo(tmp_path, grants_header="id", grants_rows="g1\n")
     _, rows = run_select_query(repo, "SELECT count(*) AS n FROM organizations")
     assert rows == [{"n": 2}]
+
+
+def _lint_repo(tmp_path, **kwargs):
+    repo = _lookup_repo(tmp_path, **kwargs)
+    (repo / "entries" / "translations.csv").write_text("id,category,en,fr\n")
+    return repo
+
+
+def test_lint_warns_on_a_lookup_key_with_no_target_row(tmp_path):
+    from parcours.core.lint import run_lint
+    issues = run_lint(_lint_repo(tmp_path))
+    [issue] = [i for i in issues if i.category == "grants"]
+    assert (issue.row_id, issue.field, issue.severity) == ("g2", "funder", "warning")
+    assert "no organizations row with key 'Nobody'" in issue.message
+
+
+def test_lint_is_quiet_for_matched_and_blank_keys(tmp_path):
+    from parcours.core.lint import run_lint
+    assert run_lint(_lint_repo(tmp_path, grants_rows="g1,FRQSC\ng2,\n")) == []
+
+
+def test_lint_reports_a_misconfigured_lookup_once_as_an_error(tmp_path):
+    from parcours.core.lint import run_lint
+    repo = _lint_repo(tmp_path)
+    schema_path = repo / "categories" / "grants.yaml"
+    schema_path.write_text(schema_path.read_text().replace("table: organizations", "table: organisations"))
+    [issue] = [i for i in run_lint(repo) if i.category == "grants"]
+    assert (issue.row_id, issue.field, issue.severity) == (None, "funder_type", "error")
+    assert "organisations" in issue.message

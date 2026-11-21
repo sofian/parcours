@@ -4,6 +4,7 @@
 
 from pathlib import Path
 
+from .lookups import lookup_config_errors, lookup_index
 from .data import load_category_rows
 from .handlers import load_handler
 from .handlers.base import HandlerContext
@@ -83,6 +84,21 @@ def _check_title_links(
     return issues
 
 
+def _check_lookups(schema: CategorySchema, row: dict, indexes: dict[str, dict[str, str]]) -> list[LintIssue]:
+    """A lookup is a soft link, like a glossary: a `match` value with no
+    target row is a warning, never an error."""
+    issues = []
+    for lookup in schema.lookups:
+        key = (row.get(lookup.match) or "").strip()
+        if lookup.name in indexes and key and key not in indexes[lookup.name]:
+            issues.append(LintIssue(
+                schema.name, row.get("id"), lookup.match,
+                f"no {lookup.table} row with key '{key}' (for {lookup.name})",
+                severity="warning",
+            ))
+    return issues
+
+
 def _check_exchange_rate(data_dir: Path, schema: CategorySchema, row: dict, rates: RatesTable) -> list[LintIssue]:
     """Warns about an amount that can't be converted to the report currency
     for lack of a rate. Never fetches: lint stays network-free (see SPECS.md,
@@ -137,6 +153,9 @@ def run_lint(data_dir: Path, category_filter: str | None = None) -> list[LintIss
             rows = load_category_rows(data_dir, name)
             handler = load_handler(schema, HandlerContext(data_dir=data_dir))
             issues.extend(_check_list_fields(schema, handler.derived_fields()))
+            lookup_errors = lookup_config_errors(schemas, schema)
+            issues.extend(LintIssue(name, None, lookup_name, message) for lookup_name, message in lookup_errors)
+            indexes = {} if lookup_errors else {l.name: lookup_index(data_dir, l) for l in schema.lookups}
             for row in rows:
                 if not (row.get("id") or "").strip():
                     issues.append(LintIssue(
@@ -146,6 +165,7 @@ def run_lint(data_dir: Path, category_filter: str | None = None) -> list[LintIss
                 issues.extend(handler.validate(row))
                 issues.extend(_check_glossary_fields(schema, row, translations))
                 issues.extend(_check_title_links(schema, row, titles))
+                issues.extend(_check_lookups(schema, row, indexes))
                 if has_amount(schema):
                     issues.extend(_check_exchange_rate(data_dir, schema, row, rates))
     except (VocabError, SchemaError, FileNotFoundError, KeyError) as exc:
