@@ -7,7 +7,7 @@ simply has no lookup value (lint warns)."""
 from pathlib import Path
 
 from .data import load_category_rows
-from .schema import CategorySchema, Lookup
+from .schema import CategorySchema, Lookup, load_category_schema
 
 KEY_FIELD = "key"
 
@@ -29,6 +29,21 @@ def lookup_value(index: dict[str, str], row: dict, lookup: Lookup) -> str | None
     blank, has no target row, or the target value is blank."""
     key = (row.get(lookup.match) or "").strip()
     return index.get(key) or None if key else None
+
+
+def lookup_target_values(data_dir: Path, lookup: Lookup) -> list[str]:
+    """The values `lookup` can take: its target field's vocab, or [] when
+    the field has none or the target can't be read."""
+    from .vocab import load_vocab
+
+    try:
+        target = load_category_schema(data_dir / "categories" / f"{lookup.table}.yaml")
+        spec = target.get_field(lookup.field)
+        if spec is None or not spec.vocab:
+            return []
+        return list(load_vocab(data_dir / "vocab.yaml").get(spec.vocab, []))
+    except (OSError, ValueError):
+        return []
 
 
 def lookup_config_errors(

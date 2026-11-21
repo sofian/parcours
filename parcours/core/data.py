@@ -168,6 +168,7 @@ def run_select_query(data_dir: Path, sql: str) -> tuple[list[str], list[dict]]:
             )
 
         money_views = _money_view_specs(data_dir)
+        schemas = _schemas_or_empty(data_dir)
         if money_views:
             _create_rates_table(connection, data_dir)
         for csv_path in sorted((data_dir / CATEGORY_ENTRIES_DIR).glob("*.csv")):
@@ -175,9 +176,19 @@ def run_select_query(data_dir: Path, sql: str) -> tuple[list[str], list[dict]]:
             escaped_path = str(csv_path).replace("'", "''")
             source = f"read_csv_auto('{escaped_path}', ALL_VARCHAR=TRUE)"
             if csv_path.stem in money_views:
-                connection.execute(f'CREATE VIEW "{category_name}" AS {_converted_select(source, *money_views[csv_path.stem])}')
+                select = _converted_select(source, *money_views[csv_path.stem])
             else:
-                connection.execute(f'CREATE VIEW "{category_name}" AS SELECT * FROM {source}')
+                select = f"SELECT * FROM {source}"
+            if csv_path.stem in schemas and schemas[csv_path.stem].lookups:
+                try:
+                    connection.execute(
+                        f'CREATE VIEW "{category_name}" AS '
+                        f'{_lookup_select(data_dir, select, schemas, schemas[csv_path.stem])}'
+                    )
+                    continue
+                except duckdb.Error:
+                    pass  # e.g. a CSV missing its `match` column: keep the view, without lookups
+            connection.execute(f'CREATE VIEW "{category_name}" AS {select}')
 
         try:
             result = connection.execute(sql)
@@ -189,6 +200,48 @@ def run_select_query(data_dir: Path, sql: str) -> tuple[list[str], list[dict]]:
         return columns, rows
     finally:
         connection.close()
+
+
+def _schemas_or_empty(data_dir: Path) -> dict:
+    from .schema import SchemaError, load_all_schemas
+
+    try:
+        return load_all_schemas(data_dir / "categories")
+    except (OSError, SchemaError, KeyError, TypeError):
+        return {}
+
+
+def _sql_identifier(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+def _lookup_select(data_dir: Path, inner: str, schemas: dict, schema) -> str:
+    """`inner`'s rows plus one column per lookup: the target field of the
+    first target row whose stripped `key` equals the stripped `match` value
+    — the same rule as `lookups.lookup_index`. A target that can't be read
+    gives a NULL column."""
+    from .lookups import KEY_FIELD, lookup_config_errors
+
+    broken = {name for name, _ in lookup_config_errors(schemas, schema)}
+    columns, joins = [], []
+    for i, lookup in enumerate(schema.lookups):
+        name = _sql_identifier(lookup.name)
+        target_csv = category_csv_path(data_dir, lookup.table)
+        if lookup.name in broken or not target_csv.is_file():
+            columns.append(f"NULL AS {name}")
+            continue
+        alias = f"_parco_l{i}"
+        target = f"read_csv_auto({_sql_literal(str(target_csv))}, ALL_VARCHAR=TRUE)"
+        key, field = _sql_identifier(KEY_FIELD), _sql_identifier(lookup.field)
+        columns.append(f"NULLIF({alias}._v, '') AS {name}")
+        joins.append(f"""
+        LEFT JOIN (
+            SELECT trim({key}) AS _k, {field} AS _v
+            FROM (SELECT *, row_number() OVER () AS _parco_n FROM {target})
+            WHERE trim({key}) <> ''
+            QUALIFY row_number() OVER (PARTITION BY trim({key}) ORDER BY _parco_n) = 1
+        ) {alias} ON {alias}._k = trim(_parco_src.{_sql_identifier(lookup.match)})""")
+    return f"SELECT _parco_src.*, {', '.join(columns)} FROM ({inner}) _parco_src" + "".join(joins)
 
 
 def _sql_literal(value: str) -> str:

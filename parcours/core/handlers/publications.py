@@ -54,7 +54,7 @@ class PublicationsHandler(CategoryHandler):
 
     def derived_values(self, name: str) -> list[str]:
         if name != "type" or "type" not in self.derived_fields():
-            return []
+            return super().derived_values(name)
         return sorted(set(self.schema.options["type_map"].values()))
 
     def validate(self, entry: dict) -> list[LintIssue]:
