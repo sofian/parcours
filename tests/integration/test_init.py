@@ -49,7 +49,7 @@ def test_scaffold_repo_creates_every_expected_file(tmp_path, monkeypatch):
     assert (repo / "profiles" / "academic-en.yaml").is_file()
 
     schemas = load_all_schemas(repo / "categories")
-    assert len(schemas) == 20
+    assert len(schemas) == 21
     for name, schema in schemas.items():
         csv_path = repo / "entries" / f"{name}.csv"
         assert csv_path.is_file()

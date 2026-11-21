@@ -76,11 +76,14 @@ plus CV-specific fields the export doesn't track.
   rather than rebuilding the path locally. No migration tooling for
   pre-existing repos in the old layout — pre-1.0, no real data repo
   exists yet; move the files by hand.
-- **No cross-references between tables for v1** (explicit decision — no
-  foreign keys, no relational joins between e.g. publications and grants).
-  The one soft link is `titles_in:` (see Category schemas): a field
-  holding `;`-separated titles from another category, which lint only
-  warns about when a title has no match. Nothing depends on it.
+- **No foreign keys between tables for v1** (explicit decision — no
+  IDs typed into other tables, no renames propagating, no chained joins
+  between e.g. publications and grants). Two soft links by plain text
+  value are allowed (see Category schemas): `titles_in:`, a field
+  holding `;`-separated titles from another category, and `lookups:`,
+  a read-only column taken from another category's row by its `key`
+  (e.g. a grant's funder type from `organizations`). Lint only warns
+  when either finds no match.
 - **IDs:** a bare 6-hex-character random token (e.g. `a3f9c2`), generated
   by `parco add` via Python's `secrets` module and re-rolled on the
   (astronomically unlikely) collision against existing ids already in
@@ -102,12 +105,12 @@ plus CV-specific fields the export doesn't track.
   aren't — see `require_one_of` under Category schemas).
 - **Status field is required for publications** — see `publication_status`
   in vocab.yaml (draft) — and determines what's CV-ready vs. in-progress.
-- **Explicitly out of scope for v1:** cross-references/foreign keys,
+- **Explicitly out of scope for v1:** foreign keys (beyond `lookups:` by key),
   CRediT contributor roles, media/image attachments.
-- **Categories (v1):** twenty — publications, grants, artworks,
+- **Categories (v1):** twenty-one — publications, grants, artworks,
   students, teaching, service, outreach, presentations, press, review,
   catalog, education, positions, recognitions, exhibitions, curatorship,
-  events, residencies, software, skills. All drafted (see Category schemas);
+  events, residencies, software, skills, organizations. All drafted (see Category schemas);
   each category's schema is a config file, not code.
 - **Data repo discovery:** `parco` operates on a data repo separate from
   the code repo. It searches upward from the current directory for a
@@ -328,6 +331,27 @@ The wizard asks for it last, after `weight`, and lint never checks it.
 category, `;`-separated (exhibitions' `artworks`). Lint warns, never
 errors, on a title matching no `title`, `short_title` or `series` value
 there (or a language variant such as `title_en`), ignoring case.
+
+**`lookups:`** (schema-level, beside `fields` and `dedup`): read-only
+columns taken from another category's row by key.
+
+```yaml
+lookups:
+  - {name: funder_type, table: organizations, match: funder, field: type}
+```
+
+The grant's `funder_type` is the `type` of the `organizations` row whose
+`key` equals the grant's `funder` (both stripped; the first row wins on a
+duplicate key). Never stored in the CSV: like `amount_cad`, it is a
+derived field, so `stats --by/--filter`, `list --filter`/`--order-by`,
+`parco schema` (which offers the target field's vocab) and `parco query`
+(a `LEFT JOIN` in the category's view) all see it. A blank `match` value,
+or one with no target row, gives no value; lint warns on the latter and
+reports a lookup naming an unknown table, a target with no `key` field
+or an unknown target field as an error. `name` must not clash with a
+field and `match` must be one. Lookups are one hop: the target `field`
+is a stored field. Declared apart from `fields` because nothing about a
+lookup is typed in the wizard or written to the CSV.
 
 ### CCV export structure (documented from a real export)
 
@@ -1534,6 +1558,42 @@ dedup:
   entry, a list of contributed-to frameworks) don't have one clean URL,
   which is fine since it's optional.
 
+### organizations (handler: generic)
+
+Recurring institutions referenced from other categories (funders,
+venues, employers), entered once with what other rows look up about
+them. Each row's `key` is the short value other categories store
+(often an acronym such as `SSHRC`); the EN/FR names stay in
+`translations.csv` as `organization` glossary rows with that same id,
+so the glossary and the lookup share one key. No CCV equivalent and no
+starter view: it is reference data for `lookups:`, not a CV section.
+
+```yaml
+name: organizations
+handler: generic
+fields:
+  - {name: id,      generated: true}
+  - {name: weight,  type: int}
+  - {name: key,     required: true}                     # the value other categories store; also its `organization` glossary id
+  - {name: type,    vocab: organization_type}           # university / research-council / arts-council / government / foundation / cultural-organization / company / other
+  - {name: city,    glossary: city}
+  - {name: country, glossary: country}
+  - {name: url}
+  - {name: comment, type: text}
+dedup:
+  - when: [{exact: key}]
+    as: duplicate
+list_fields: [key, type, city, country]
+```
+
+- The starter grants schema declares no lookup; a data repo adds
+  `lookups: [{name: funder_type, table: organizations, match: funder,
+  field: type}]` and replaces `organization_type` with its own list
+  when it classifies funders differently.
+- Values not yet migrated to keys keep working: a full name is a valid
+  glossary id, and simply has no lookup value until it has an
+  organizations row.
+
 ### skills (handler: generic)
 
 No CCV equivalent found. One row per skill, not per skill-group —
@@ -1772,6 +1832,7 @@ presentation_format: [talk, keynote, panel, round-table, workshop, poster]
 presentation_role: [speaker, organizer, moderator, facilitator]
 selection: [invited, refereed, organized]                        # shared: publications, presentations, events
 event_format: [conference, symposium, colloquium, study-day, workshop, seminar-series, festival, exhibition, program]
+organization_type: [university, research-council, arts-council, government, foundation, cultural-organization, company, other]
 exhibition_format: [exhibition, showcase, performance]
 
 student_role: [principal-supervisor, co-supervisor]
@@ -3059,7 +3120,8 @@ parco sync --non-interactive   # never wait for input; proceeds automatically pa
 
 ## Explicitly deferred / out of scope for v1
 
-- Cross-references between tables (foreign keys, joins), including grant
+- Foreign keys between tables (IDs, rename propagation, chained joins;
+  `lookups:` by key are in scope), including grant
   association on publications and project-based extraction
   (`parco extract --project`)
 - CRediT contributor-role taxonomy

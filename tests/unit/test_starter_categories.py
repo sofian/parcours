@@ -13,11 +13,11 @@ _EXPECTED_CATEGORIES = {
     "publications", "review", "catalog", "grants", "artworks", "students",
     "teaching", "service", "outreach", "presentations", "press", "education",
     "positions", "recognitions", "exhibitions", "curatorship", "residencies",
-    "software", "skills", "events",
+    "software", "skills", "events", "organizations",
 }
 
 
-def test_starter_categories_directory_has_exactly_the_20_expected_files():
+def test_starter_categories_directory_has_exactly_the_21_expected_files():
     names = {p.stem for p in _CATEGORIES_DIR.glob("*.yaml")}
     assert names == _EXPECTED_CATEGORIES
 
@@ -66,7 +66,7 @@ def test_starter_translations_has_a_section_row_for_every_starter_view():
     table = load_translations(_STARTER_DIR / "translations.csv")
     entries = [e for e in table.all() if e.category == "section"]
     assert len(entries) == 21
-    assert {e.id for e in entries} == _EXPECTED_CATEGORIES - {"skills"} | {"showcases", "performances"}
+    assert {e.id for e in entries} == _EXPECTED_CATEGORIES - {"skills", "organizations"} | {"showcases", "performances"}
 
 
 def test_starter_translations_has_195_pre_populated_country_rows_plus_official_aliases():
@@ -278,3 +278,21 @@ def test_every_starter_category_declares_valid_list_fields():
         schema = load_category_schema(path)
         assert schema.list_fields, f"{schema.name} has no list_fields"
         list_columns(schema)  # raises UnknownListField on a bad name
+
+
+def test_organizations_are_keyed_and_typed():
+    schema = load_category_schema(_CATEGORIES_DIR / "organizations.yaml")
+    assert schema.field_names() == ["id", "weight", "key", "type", "city", "country", "url", "comment"]
+    assert schema.get_field("key").required
+    assert schema.get_field("type").vocab == "organization_type"
+    assert schema.get_field("city").glossary == "city" and schema.get_field("country").glossary == "country"
+    assert schema.list_fields == ["key", "type", "city", "country"]
+    vocab = load_vocab(_STARTER_DIR / "vocab.yaml")
+    assert vocab["organization_type"] == [
+        "university", "research-council", "arts-council", "government",
+        "foundation", "cultural-organization", "company", "other",
+    ]
+
+
+def test_starter_grants_declare_no_lookup():
+    assert load_category_schema(_CATEGORIES_DIR / "grants.yaml").lookups == []
