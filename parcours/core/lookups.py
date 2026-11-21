@@ -1,0 +1,49 @@
+"""Lookups: a read-only column a category takes from another category's
+row by key — e.g. `grants.funder_type` from the `organizations` row whose
+`key` is the grant's `funder` (see SPECS.md, "Lookups"). Not a foreign
+key: the link is the plain text value, and a value with no target row
+simply has no lookup value (lint warns)."""
+
+from pathlib import Path
+
+from .data import load_category_rows
+from .schema import CategorySchema, Lookup
+
+KEY_FIELD = "key"
+
+
+def lookup_index(data_dir: Path, lookup: Lookup) -> dict[str, str]:
+    """`{key: target field value}` over the target category's rows. Keys
+    are stripped, blank keys skipped, and the first row wins on a
+    duplicate key (the same rule as the SQL join in `data.py`)."""
+    index: dict[str, str] = {}
+    for row in load_category_rows(data_dir, lookup.table):
+        key = (row.get(KEY_FIELD) or "").strip()
+        if key and key not in index:
+            index[key] = row.get(lookup.field) or ""
+    return index
+
+
+def lookup_value(index: dict[str, str], row: dict, lookup: Lookup) -> str | None:
+    """The looked-up value for `row`, or None when its `match` value is
+    blank, has no target row, or the target value is blank."""
+    key = (row.get(lookup.match) or "").strip()
+    return index.get(key) or None if key else None
+
+
+def lookup_config_errors(
+    schemas: dict[str, CategorySchema], schema: CategorySchema
+) -> list[tuple[str, str]]:
+    """`(lookup name, message)` for each of `schema`'s lookups that can't
+    work: an unknown target table, a target with no `key` field, or a
+    target field the target doesn't have."""
+    errors = []
+    for lookup in schema.lookups:
+        target = schemas.get(lookup.table)
+        if target is None:
+            errors.append((lookup.name, f"lookup table '{lookup.table}' is not a category"))
+        elif target.get_field(KEY_FIELD) is None:
+            errors.append((lookup.name, f"lookup table '{lookup.table}' has no '{KEY_FIELD}' field"))
+        elif target.get_field(lookup.field) is None:
+            errors.append((lookup.name, f"lookup table '{lookup.table}' has no field '{lookup.field}'"))
+    return errors
