@@ -139,3 +139,58 @@ def test_lint_reports_a_misconfigured_lookup_once_as_an_error(tmp_path):
     [issue] = [i for i in run_lint(repo) if i.category == "grants"]
     assert (issue.row_id, issue.field, issue.severity) == (None, "funder_type", "error")
     assert "organisations" in issue.message
+
+
+def _money_lookup_repo(tmp_path, lookup_name):
+    repo = lookup_repo(
+        tmp_path,
+        grants_fields="  - {name: start_date, type: date}\n  - {name: amount, type: number}\n  - {name: currency}\n",
+        grants_header="id,funder,start_date,amount,currency", grants_rows="g1,FRQSC,2020,1000,CAD\n",
+    )
+    (repo / "parco.yaml").write_text("currency: {default: CAD, report: CAD}\n")
+    (repo / "entries" / "translations.csv").write_text("id,category,en,fr\n")
+    schema_path = repo / "categories" / "grants.yaml"
+    schema_path.write_text(schema_path.read_text().replace("name: funder_type", f"name: {lookup_name}"))
+    return repo
+
+
+def test_lint_errors_on_a_lookup_named_like_another_derived_column(tmp_path):
+    from parcours.core.lint import run_lint
+    for name in ("amount_cad", "year"):
+        (tmp_path / name).mkdir()
+        repo = _money_lookup_repo(tmp_path / name, name)
+        [issue] = [i for i in run_lint(repo) if i.category == "grants"]
+        assert (issue.field, issue.severity) == (name, "error")
+
+
+def test_a_lookup_never_overrides_the_converted_amount(tmp_path):
+    from parcours.core.data import run_select_query
+    repo = _money_lookup_repo(tmp_path, "amount_cad")
+    assert _grants_handler(repo).derive({"funder": "FRQSC", "start_date": "2020", "amount": "1000", "currency": "CAD"}) == {"amount_cad": "1000.00"}
+    columns, rows = run_select_query(repo, "SELECT * FROM grants")
+    assert columns.count("amount_cad") == 1 and rows[0]["amount_cad"] == 1000.0
+
+
+def test_query_lookup_is_null_when_the_target_csv_is_empty(tmp_path):
+    from parcours.core.data import run_select_query
+    repo = lookup_repo(tmp_path, organizations=None)
+    (repo / "entries" / "organizations.csv").write_text("")
+    _, rows = run_select_query(repo, "SELECT id, funder_type FROM grants ORDER BY id")
+    assert [r["funder_type"] for r in rows] == [None, None]
+
+
+def test_query_lookup_is_null_when_the_csv_lacks_its_match_column(tmp_path):
+    from parcours.core.data import run_select_query
+    _, rows = run_select_query(lookup_repo(tmp_path, grants_header="id", grants_rows="g1\n"), "SELECT id, funder_type FROM grants")
+    assert rows == [{"id": "g1", "funder_type": None}]
+
+
+def test_query_keeps_other_lookups_when_one_target_is_unreadable(tmp_path):
+    from parcours.core.data import run_select_query
+    repo = lookup_repo(tmp_path)
+    (repo / "categories" / "places.yaml").write_text("name: places\nfields:\n  - {name: id}\n  - {name: key}\n  - {name: kind}\n")
+    (repo / "entries" / "places.csv").write_text("")
+    schema_path = repo / "categories" / "grants.yaml"
+    schema_path.write_text(schema_path.read_text() + "  - {name: funder_kind, table: places, match: funder, field: kind}\n")
+    _, rows = run_select_query(repo, "SELECT funder_type, funder_kind FROM grants WHERE id = 'g1'")
+    assert rows == [{"funder_type": "research-council", "funder_kind": None}]

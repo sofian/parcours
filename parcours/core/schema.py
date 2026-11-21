@@ -155,6 +155,9 @@ def load_category_schema(path: Path) -> CategorySchema:
                 f"{raw['name']}: field '{name}' collides with bilingual pair {name}_en/{name}_fr"
             )
     lookups = [_load_lookup(raw["name"], entry, names) for entry in raw.get("lookups", [])]
+    lookup_names = [lookup.name for lookup in lookups]
+    for name in sorted({n for n in lookup_names if lookup_names.count(n) > 1}):
+        raise SchemaError(f"{raw['name']}: two lookups are named '{name}'")
     return CategorySchema(
         name=raw["name"],
         handler=raw.get("handler", "generic"),

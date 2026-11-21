@@ -225,3 +225,9 @@ def test_schema_rejects_an_incomplete_lookup(tmp_path):
     path = _write_grants_schema(tmp_path, "  - {name: funder_type, table: organizations, match: funder}\n")
     with pytest.raises(SchemaError, match="funder_type"):
         load_category_schema(path)
+
+
+def test_schema_rejects_two_lookups_with_the_same_name(tmp_path):
+    lookup = "  - {name: funder_type, table: organizations, match: funder, field: type}\n"
+    with pytest.raises(SchemaError, match="funder_type"):
+        load_category_schema(_write_grants_schema(tmp_path, lookup + lookup))

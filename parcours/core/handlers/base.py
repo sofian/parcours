@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
-from ..lookups import lookup_index, lookup_target_values, lookup_value
+from ..lookups import RESERVED_NAMES, lookup_index, lookup_target_values, lookup_value
 from ..rates import RatesTable, convert_row, converted_field, has_amount, load_rates
 
 
@@ -51,8 +51,20 @@ class CategoryHandler(ABC):
         Every category with an `amount` and a `currency` gets the amount
         in the report currency (e.g. `amount_cad`, see SPECS.md, "Currency
         conversion"); a subclass adds its own fields to these."""
+        return self.computed_fields() + [lookup.name for lookup in self._active_lookups()]
+
+    def computed_fields(self) -> list[str]:
+        """The derived fields this handler computes itself (everything but
+        lookups); a subclass adds its own. A lookup can't take one of
+        these names (see `lookups.lookup_config_errors`)."""
         converted = self._converted_field()
-        return ([converted] if converted else []) + [lookup.name for lookup in self.schema.lookups]
+        return [converted] if converted else []
+
+    def _active_lookups(self) -> list:
+        """The schema's lookups, minus any whose name another derived column
+        already uses (lint reports those)."""
+        taken = {*self.computed_fields(), *RESERVED_NAMES}
+        return [lookup for lookup in self.schema.lookups if lookup.name not in taken]
 
     def derive(self, row: dict) -> dict:
         """The `derived_fields()` values for one row; a field with no value
@@ -63,7 +75,7 @@ class CategoryHandler(ABC):
             value = convert_row(self.context.data_dir, self.schema, row, self._rates())
             if value is not None:
                 derived[converted] = f"{value:.2f}"
-        for lookup in self.schema.lookups:
+        for lookup in self._active_lookups():
             value = lookup_value(self._lookup_index(lookup), row, lookup)
             if value is not None:
                 derived[lookup.name] = value

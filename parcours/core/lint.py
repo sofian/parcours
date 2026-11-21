@@ -153,7 +153,7 @@ def run_lint(data_dir: Path, category_filter: str | None = None) -> list[LintIss
             rows = load_category_rows(data_dir, name)
             handler = load_handler(schema, HandlerContext(data_dir=data_dir))
             issues.extend(_check_list_fields(schema, handler.derived_fields()))
-            lookup_errors = lookup_config_errors(schemas, schema)
+            lookup_errors = lookup_config_errors(schemas, schema, handler.computed_fields())
             issues.extend(LintIssue(name, None, lookup_name, message) for lookup_name, message in lookup_errors)
             indexes = {} if lookup_errors else {l.name: lookup_index(data_dir, l) for l in schema.lookups}
             for row in rows:

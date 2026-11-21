@@ -10,6 +10,8 @@ from .data import load_category_rows
 from .schema import CategorySchema, Lookup, load_category_schema
 
 KEY_FIELD = "key"
+# Derived names the CLI already gives a meaning to (`--by year`, `--fields year`).
+RESERVED_NAMES = ("year",)
 
 
 def lookup_index(data_dir: Path, lookup: Lookup) -> dict[str, str]:
@@ -47,15 +49,18 @@ def lookup_target_values(data_dir: Path, lookup: Lookup) -> list[str]:
 
 
 def lookup_config_errors(
-    schemas: dict[str, CategorySchema], schema: CategorySchema
+    schemas: dict[str, CategorySchema], schema: CategorySchema, computed: list[str] = (),
 ) -> list[tuple[str, str]]:
     """`(lookup name, message)` for each of `schema`'s lookups that can't
-    work: an unknown target table, a target with no `key` field, or a
-    target field the target doesn't have."""
+    work: a name already used by another derived column (`computed`, the
+    handler's own, or a reserved one), an unknown target table, a target
+    with no `key` field, or a target field the target doesn't have."""
     errors = []
     for lookup in schema.lookups:
         target = schemas.get(lookup.table)
-        if target is None:
+        if lookup.name in (*computed, *RESERVED_NAMES):
+            errors.append((lookup.name, f"lookup name '{lookup.name}' is already a derived column"))
+        elif target is None:
             errors.append((lookup.name, f"lookup table '{lookup.table}' is not a category"))
         elif target.get_field(KEY_FIELD) is None:
             errors.append((lookup.name, f"lookup table '{lookup.table}' has no '{KEY_FIELD}' field"))

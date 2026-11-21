@@ -180,14 +180,8 @@ def run_select_query(data_dir: Path, sql: str) -> tuple[list[str], list[dict]]:
             else:
                 select = f"SELECT * FROM {source}"
             if csv_path.stem in schemas and schemas[csv_path.stem].lookups:
-                try:
-                    connection.execute(
-                        f'CREATE VIEW "{category_name}" AS '
-                        f'{_lookup_select(data_dir, select, schemas, schemas[csv_path.stem])}'
-                    )
-                    continue
-                except duckdb.Error:
-                    pass  # e.g. a CSV missing its `match` column: keep the view, without lookups
+                computed = [money_views[csv_path.stem][3]] if csv_path.stem in money_views else []
+                select = _lookup_select(connection, data_dir, select, schemas, schemas[csv_path.stem], computed)
             connection.execute(f'CREATE VIEW "{category_name}" AS {select}')
 
         try:
@@ -215,24 +209,30 @@ def _sql_identifier(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
-def _lookup_select(data_dir: Path, inner: str, schemas: dict, schema) -> str:
+def _lookup_select(connection, data_dir: Path, inner: str, schemas: dict, schema, computed: list[str]) -> str:
     """`inner`'s rows plus one column per lookup: the target field of the
     first target row whose stripped `key` equals the stripped `match` value
-    — the same rule as `lookups.lookup_index`. A target that can't be read
-    gives a NULL column."""
+    — the same rule as `lookups.lookup_index`. A misconfigured lookup (lint
+    reports it) adds no column; a target that can't be read, or rows with
+    no `match` column, give a NULL one, without affecting other lookups."""
     from .lookups import KEY_FIELD, lookup_config_errors
 
-    broken = {name for name, _ in lookup_config_errors(schemas, schema)}
+    broken = {name for name, _ in lookup_config_errors(schemas, schema, computed)}
     columns, joins = [], []
     for i, lookup in enumerate(schema.lookups):
+        if lookup.name in broken:
+            continue
         name = _sql_identifier(lookup.name)
         target_csv = category_csv_path(data_dir, lookup.table)
-        if lookup.name in broken or not target_csv.is_file():
+        target = f"read_csv_auto({_sql_literal(str(target_csv))}, ALL_VARCHAR=TRUE)"
+        key, field = _sql_identifier(KEY_FIELD), _sql_identifier(lookup.field)
+        match = _sql_identifier(lookup.match)
+        if not (target_csv.is_file()
+                and _selects(connection, f"SELECT {key}, {field} FROM {target}")
+                and _selects(connection, f"SELECT {match} FROM ({inner})")):
             columns.append(f"NULL AS {name}")
             continue
         alias = f"_parco_l{i}"
-        target = f"read_csv_auto({_sql_literal(str(target_csv))}, ALL_VARCHAR=TRUE)"
-        key, field = _sql_identifier(KEY_FIELD), _sql_identifier(lookup.field)
         columns.append(f"NULLIF({alias}._v, '') AS {name}")
         joins.append(f"""
         LEFT JOIN (
@@ -240,8 +240,19 @@ def _lookup_select(data_dir: Path, inner: str, schemas: dict, schema) -> str:
             FROM (SELECT *, row_number() OVER () AS _parco_n FROM {target})
             WHERE trim({key}) <> ''
             QUALIFY row_number() OVER (PARTITION BY trim({key}) ORDER BY _parco_n) = 1
-        ) {alias} ON {alias}._k = trim(_parco_src.{_sql_identifier(lookup.match)})""")
+        ) {alias} ON {alias}._k = trim(_parco_src.{match})""")
+    if not columns:
+        return inner
     return f"SELECT _parco_src.*, {', '.join(columns)} FROM ({inner}) _parco_src" + "".join(joins)
+
+
+def _selects(connection, sql: str) -> bool:
+    """Whether `sql` binds (e.g. its CSV is readable and has the columns)."""
+    try:
+        connection.execute(f"SELECT * FROM ({sql}) LIMIT 0")
+        return True
+    except duckdb.Error:
+        return False
 
 
 def _sql_literal(value: str) -> str:

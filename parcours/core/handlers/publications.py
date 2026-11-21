@@ -35,10 +35,10 @@ class PublicationsHandler(CategoryHandler):
     def resolve(self, citekey: str) -> dict | None:
         return self._csl_by_key.get(citekey)
 
-    def derived_fields(self) -> list[str]:
+    def computed_fields(self) -> list[str]:
         # The CSL `type_map` -> `type` derivation is optional: review and
         # catalog reuse this handler without subdividing by type.
-        return super().derived_fields() + (["type"] if self.schema.options.get("type_map") else [])
+        return super().computed_fields() + (["type"] if self.schema.options.get("type_map") else [])
 
     def derive(self, row: dict) -> dict:
         derived = super().derive(row)
