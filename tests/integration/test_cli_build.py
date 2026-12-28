@@ -155,3 +155,49 @@ def test_build_respects_custom_output_dir(tmp_path, monkeypatch):
 
     assert result.exit_code == 0, result.stdout
     assert (tmp_path / "custom" / "cv-academic-en.pdf").is_file()
+
+
+def _grant_repo(tmp_path, monkeypatch, row="g1,Big Grant,Grande subvention,FRQSC,PI,2020-01,2022-01"):
+    """A one-grant repo where calling RenderCV fails the test."""
+    repo = _setup_data_repo(tmp_path)
+    (repo / "entries" / "grants.csv").write_text(
+        f"id,title_en,title_fr,funder,role,start_date,end_date\n{row}\n", encoding="utf-8"
+    )
+    monkeypatch.chdir(repo)
+
+    def _no_render(*args, **kwargs):
+        raise AssertionError("rendercv was called")
+
+    monkeypatch.setattr("parcours.core.build.subprocess.run", _no_render)
+    return repo
+
+
+def test_build_markdown_writes_the_file_without_rendercv(tmp_path, monkeypatch):
+    repo = _grant_repo(tmp_path, monkeypatch, "g1,Été,,FRQSC,PI,2020-01,2022-01")
+    result = runner.invoke(app, ["build", "--profile", "academic-en", "--format", "markdown"])
+    assert result.exit_code == 0, result.stdout
+    content = (repo / "build" / "cv-academic-en.md").read_bytes()
+    assert "## Grants\n\n- Été, Jan 2020 – Jan 2022.\n".encode("utf-8") in content
+    assert b"\r" not in content
+
+
+def test_build_markdown_from_the_profiles_own_format(tmp_path, monkeypatch):
+    repo = _grant_repo(tmp_path, monkeypatch)
+    path = repo / "profiles" / "academic-en.yaml"
+    path.write_text(path.read_text().replace("format: pdf", "format: markdown"))
+    assert runner.invoke(app, ["build", "--profile", "academic-en"]).exit_code == 0
+    assert (repo / "build" / "cv-academic-en.md").is_file()
+
+
+def test_build_markdown_keeps_the_lint_gate(tmp_path, monkeypatch):
+    _grant_repo(tmp_path, monkeypatch, "g1,,,,,2020-01,2022-01")
+    result = runner.invoke(app, ["build", "--profile", "academic-en", "--format", "markdown"])
+    assert result.exit_code == 1 and "lint error" in result.stdout
+
+
+def test_build_names_the_supported_formats(tmp_path, monkeypatch):
+    _grant_repo(tmp_path, monkeypatch)
+    result = runner.invoke(app, ["build", "--profile", "academic-en", "--format", "odt"])
+    assert result.exit_code == 1
+    assert "Unknown format 'odt' (choose from pdf, typst, html, markdown)" in result.stdout
+    assert "Pandoc" not in result.stdout

@@ -37,6 +37,7 @@ CSV files (source of truth, git-tracked)
         │
         ├──► RenderCV (YAML) ──► PDF/Typst/HTML         (parco build)
         ├──► Pandoc            ──► DOCX                  (parco build --format docx)
+        ├──► Markdown          ──► one file for AI agents (parco build --format markdown)
         ├──► citeproc + CSL    ──► formatted citations   (parco list --format citation)
         ├──► SQL result tables ──► stats / ad-hoc queries (parco stats / parco query)
         └──► (future) MCP-DuckDB server ──► chatbot querying (read-only)
@@ -2313,6 +2314,16 @@ skills-text:                               # expertise / other
   RenderCV's literal `.md` file) is a bigger lift and a second render
   path to maintain — worth it only if a real funder submission is
   rejected or criticized for the spacing.
+- **Markdown** (`--format markdown`), one file for an AI model: attached
+  whole to a conversation, or split by a local RAG tool. `parco` composes
+  it itself, without RenderCV or Pandoc: name, headline and contact
+  details, the output name and build date, then `##` per section, `###`
+  per subsection, and one line per entry, written like `list --format
+  markdown`. A section with a `citation_style` prints the citation alone,
+  or a note when the citekey isn't in the export. Every profile setting
+  applies, `date_style` and `hide_repeated_dates` included; a profile meant
+  for an agent leaves both out, so each entry carries its own full dates.
+  `meta.theme` and `meta.design` have no effect here.
 
 ---
 
@@ -2503,7 +2514,7 @@ shapes into real files `init` can copy.
 
 ### Build
 ```
-parco build --profile <name> [--format pdf|typst|html] [--force] [--output-dir <dir>]
+parco build --profile <name> [--format pdf|typst|html|markdown] [--force] [--output-dir <dir>]
 ```
 No `--lang` flag — a profile's own `meta.language` (and its filename,
 by convention, e.g. `academic-en.yaml`) is the one source of truth for
@@ -2545,6 +2556,8 @@ rendercv` doesn't pull in, so importing its internals directly would be
 fragile against a package never meant as a stable public API),
 targeting only the requested format's output flag (`--pdf-path`
 etc., others disabled), writing to `meta.output`'s resolved filename.
+`--format markdown` shares every step up to the resolved sections, then
+writes the text directly instead of calling RenderCV (see Output formats).
 
 `init`'s design is now complete too — see CLI's "Init": a wizard
 (name, one identity variant, language(s), currency) that scaffolds a

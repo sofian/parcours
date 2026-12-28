@@ -4,6 +4,7 @@ layer: no prompting, no interactive I/O — the one sanctioned exception
 is `run_build`'s subprocess call out to the external `rendercv` CLI,
 treated like Pandoc elsewhere in this codebase."""
 
+import datetime
 import shutil
 import subprocess
 import tempfile
@@ -480,6 +481,8 @@ class BuildError(Exception):
 
 
 _FORMAT_EXTENSIONS = {"pdf": "pdf", "typst": "typ", "html": "html"}
+# RenderCV's own formats, plus the one composed here.
+SUPPORTED_FORMATS = (*_FORMAT_EXTENSIONS, "markdown")
 _FORMAT_PATH_FLAGS = {"pdf": "--pdf-path", "typst": "--typst-path", "html": "--html-path"}
 
 
@@ -490,8 +493,10 @@ def run_build(
     output_dir: Path,
     force: bool = False,
 ) -> Path:
-    if fmt not in _FORMAT_EXTENSIONS:
-        raise BuildError(f"Format '{fmt}' is not yet supported (docx needs the Pandoc integration)")
+    if fmt == "docx":
+        raise BuildError("Format 'docx' is not yet supported (docx needs the Pandoc integration)")
+    if fmt not in SUPPORTED_FORMATS:
+        raise BuildError(f"Unknown format '{fmt}' (choose from {', '.join(SUPPORTED_FORMATS)})")
 
     if not force:
         views = load_views(data_dir / "views.yaml")
@@ -504,6 +509,17 @@ def run_build(
                     f"'{category_name}' has {len(error_issues)} lint error(s) — "
                     "fix them or pass --force to build anyway"
                 )
+
+    if fmt == "markdown":
+        # Imported here: markdown.py and text_format.py import from this module.
+        from .markdown import build_markdown
+
+        text = build_markdown(data_dir, profile, datetime.date.today())
+        output_dir.mkdir(parents=True, exist_ok=True)
+        output_path = (output_dir / f"{profile.output}.md").resolve()
+        with open(output_path, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        return output_path
 
     rendercv_data = build_rendercv_data(data_dir, profile)
 

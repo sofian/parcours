@@ -24,6 +24,7 @@ CSV files (source of truth, git-tracked)
         │
         ├──► RenderCV (YAML) ──► PDF / Typst / HTML         (parco build)
         ├──► Pandoc          ──► DOCX                        (parco build --format docx, planned)
+        ├──► Markdown        ──► one file for AI agents      (parco build --format markdown)
         ├──► citeproc + CSL  ──► formatted citations         (parco list --format citation)
         ├──► SQL result tables ──► stats / ad-hoc queries    (parco stats / parco query)
         └──► (future) MCP-DuckDB server ──► read-only chatbot
@@ -70,6 +71,7 @@ parco lint grants                   # scope to one category
 
 # Render a CV
 parco build --profile academic-en --format pdf
+parco build --profile academic-en --format markdown   # one text file for an AI agent
 
 # Manage translations.csv (section titles, content glossaries like place names)
 parco translation add location montreal --en "Montreal, Canada" --fr "Montréal, Canada"

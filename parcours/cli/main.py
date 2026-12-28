@@ -1524,11 +1524,11 @@ def translation_list(
 @app.command()
 def build(
     profile: str = typer.Option(..., "--profile", help="Profile name (profiles/<name>.yaml, no extension)"),
-    fmt: str = typer.Option(None, "--format", help="Output format: pdf, typst, or html (defaults to the profile's own meta.format)"),
+    fmt: str = typer.Option(None, "--format", help="Output format: pdf, typst, html, or markdown (defaults to the profile's own meta.format)"),
     force: bool = typer.Option(False, "--force", help="Build even if parco lint reports errors"),
     output_dir: Path = typer.Option(None, "--output-dir", help="Where to write the rendered file (defaults to <data repo>/build)"),
 ):
-    """Render a CV from a profile via RenderCV."""
+    """Build a CV from a profile: via RenderCV, or as one Markdown file."""
     data_dir = _find_repo_or_exit()
 
     try:
