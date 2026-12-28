@@ -133,3 +133,8 @@ fields:
     assert text.endswith(
         f"\n- {entries[0]['citation']}\n- [citekey 'gone' not found in citation export]\n"
     )
+
+
+def test_a_title_made_of_symbols_is_kept(tmp_path):
+    text = _build(tmp_path, ["a,∞,solo,,,", "b,???,solo,,,"])
+    assert "- **∞**.\n- **???**" in text

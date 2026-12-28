@@ -14,6 +14,8 @@ from .text_format import format_entry_line, strip_markup
 
 # Not `str.split()`, which would also eat French non-breaking spaces.
 _LINE_BREAKS = re.compile(r"\s*[\r\n]+\s*")
+# What a blank row can still get from its template and sentence ending ("****.").
+_LEFTOVERS = re.compile(r"[\s*_.,;:–—-]+")
 
 
 def _one_line(text: str) -> str:
@@ -52,8 +54,7 @@ def _section_blocks(title: str, entries: list[dict], language: str) -> list[str]
             blocks.append(f"### {strip_markup(entry['name'])}")
             continue
         line = _one_line(entry["citation"] if "citation" in entry else format_entry_line(entry, language))
-        # A blank row can still leave its template's own markup ("****.").
-        if re.search(r"\w", line):
+        if line and not _LEFTOVERS.fullmatch(line):
             lines.append(line)
     flush()
     return blocks

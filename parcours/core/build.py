@@ -521,6 +521,9 @@ def run_build(
             fh.write(text)
         return output_path
 
+    if not profile.meta.get("theme"):
+        raise BuildError(f"The profile has no meta.theme, which --format {fmt} needs")
+
     rendercv_data = build_rendercv_data(data_dir, profile)
 
     output_dir.mkdir(parents=True, exist_ok=True)

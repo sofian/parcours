@@ -201,3 +201,12 @@ def test_build_names_the_supported_formats(tmp_path, monkeypatch):
     assert result.exit_code == 1
     assert "Unknown format 'odt' (choose from pdf, typst, html, markdown)" in result.stdout
     assert "Pandoc" not in result.stdout
+
+
+def test_build_pdf_from_a_profile_without_a_theme_exits_cleanly(tmp_path, monkeypatch):
+    repo = _grant_repo(tmp_path, monkeypatch)
+    path = repo / "profiles" / "academic-en.yaml"
+    path.write_text(path.read_text().replace("  theme: sb2nov\n", ""))
+    result = runner.invoke(app, ["build", "--profile", "academic-en", "--format", "pdf"])
+    assert result.exit_code == 1
+    assert "meta.theme" in result.stdout
