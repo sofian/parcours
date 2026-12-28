@@ -7,7 +7,7 @@ repo's translations and citation export, never prompts or prints."""
 import re
 from pathlib import Path
 
-from .build import add_citations, close_open_range, prepare_view_rows, view_entries
+from .build import add_citations, close_open_range, missing_citation_note, prepare_view_rows, view_entries
 from .dates import InvalidDateError, PartialDate, parse_partial_date
 from .handlers import load_handler
 from .handlers.base import HandlerContext
@@ -203,7 +203,7 @@ def entry_lines(
     if isinstance(handler, PublicationsHandler):
         cited = add_citations(data_dir, handler, prepared, citation_style, language)
         lines = [
-            row["zotero_citation"] or f"[citekey '{row.get('citekey') or ''}' not found in citation export]"
+            row["zotero_citation"] or missing_citation_note(row.get("citekey") or "")
             for row in cited
         ]
     else:

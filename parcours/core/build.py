@@ -7,6 +7,7 @@ treated like Pandoc elsewhere in this codebase."""
 import shutil
 import subprocess
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 import yaml
@@ -123,6 +124,11 @@ def _order_merged_rows(rows: list[dict], order_by: str) -> list[dict]:
         filled.sort(key=lambda row: _order_value(field_name, row[field_name]), reverse=direction == "desc")
         rows = filled + blank
     return rows
+
+
+def missing_citation_note(citekey: str) -> str:
+    """What stands in for a citation whose citekey the export lacks."""
+    return f"[citekey '{citekey}' not found in citation export]"
 
 
 def add_citations(data_dir: Path, handler: PublicationsHandler, rows: list[dict], style_name: str, language: str) -> list[dict]:
@@ -322,7 +328,8 @@ def view_entries(view: ViewSpec, rows: list[dict], language: str) -> list[dict]:
 
 
 def _build_section_entries(
-    data_dir: Path, schema, view: ViewSpec, section: dict, language: str, translations
+    data_dir: Path, schema, view: ViewSpec, section: dict, language: str, translations,
+    citation_entries: bool = False,
 ) -> list[dict]:
     handler = load_handler(schema, HandlerContext(data_dir=data_dir))
     order_by = section.get("order_by")
@@ -360,6 +367,12 @@ def _build_section_entries(
 
     if section.get("citation_style") and isinstance(handler, PublicationsHandler):
         rows = add_citations(data_dir, handler, rows, section["citation_style"], language)
+        if citation_entries:
+            rows = [
+                {**row, "zotero_citation": row["zotero_citation"] or missing_citation_note(row.get("citekey") or "")}
+                for row in rows
+            ]
+            view = replace(view, fields={"citation": "{zotero_citation}"}, group_by=None)
 
     if view.group_by:
         return _group_entries(view, rows, language)
@@ -382,21 +395,19 @@ def _rendercv_locale(language: str) -> str:
     return _RENDERCV_LOCALES.get(language, "english")
 
 
-def build_rendercv_data(data_dir: Path, profile: Profile) -> dict:
-    """Assembles the full RenderCV-YAML-ready dict for one profile. Pure
-    (no subprocess, no writing) — the caller writes it to a file and
-    invokes `rendercv render` separately."""
+def resolve_sections(data_dir: Path, profile: Profile, citation_entries: bool = False) -> list[tuple[str, list[dict]]]:
+    """A profile's non-empty sections as `(title, entries)`, in its order:
+    what every output format shows. `citation_entries` turns each row of a
+    section with a `citation_style` into `{"citation": <text>}` alone,
+    whatever its view maps, for a format that prints citations as they are."""
     try:
         schemas = load_all_schemas(data_dir / "categories")
     except SchemaError as exc:
         raise BuildError(f"Config error: {exc}") from exc
     views = load_views(data_dir / "views.yaml")
     translations = load_translations(translations_csv_path(data_dir))
-    identity = load_identity(data_dir / "identity.yaml")
 
     language = profile.meta["language"]
-    cv = resolve_identity(identity, profile.meta["identity_variant"], language)
-
     sections = {}
     nested = []
     for section in profile.sections:
@@ -406,7 +417,7 @@ def build_rendercv_data(data_dir: Path, profile: Profile) -> dict:
         view = views[section["source"]]
         schema = schemas[view.source]
         entries = _build_section_entries(
-            data_dir, schema, view, section, language, translations
+            data_dir, schema, view, section, language, translations, citation_entries
         )
         if not entries:
             # A category with no rows yet gets no section at all, not an
@@ -438,7 +449,17 @@ def build_rendercv_data(data_dir: Path, profile: Profile) -> dict:
         )
         sections[parent_id] = (parent_title, [*parent_entries, {"name": f"*{title}*", "subsection": "true"}, *entries])
 
-    cv["sections"] = dict(sections[s["id"]] for s in profile.sections if s["id"] in sections)
+    return [sections[s["id"]] for s in profile.sections if s["id"] in sections]
+
+
+def build_rendercv_data(data_dir: Path, profile: Profile) -> dict:
+    """Assembles the full RenderCV-YAML-ready dict for one profile. Pure
+    (no subprocess, no writing) — the caller writes it to a file and
+    invokes `rendercv render` separately."""
+    identity = load_identity(data_dir / "identity.yaml")
+    language = profile.meta["language"]
+    cv = resolve_identity(identity, profile.meta["identity_variant"], language)
+    cv["sections"] = dict(resolve_sections(data_dir, profile))
 
     design = {**profile.meta.get("design", {}), "theme": profile.meta["theme"]}
     extra = resolve_identity_extra(identity, profile.meta["identity_variant"], language)

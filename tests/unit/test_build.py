@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from parcours.core.build import build_rendercv_data
+from parcours.core.build import build_rendercv_data, resolve_sections
 from parcours.core.profiles import Profile
 
 
@@ -726,7 +726,7 @@ def test_hide_repeated_dates_compares_whole_ranges(tmp_path, monkeypatch):
     assert entries[1]["end_date"] == "2022"
 
 
-def test_citation_style_adds_a_formatted_citation_to_each_row(tmp_path, monkeypatch):
+def _cited_repo(tmp_path, monkeypatch):
     from parcours.core.views import ViewSpec
     repo = _setup_data_repo(tmp_path)
     (repo / "reference").mkdir()
@@ -744,6 +744,11 @@ def test_citation_style_adds_a_formatted_citation_to_each_row(tmp_path, monkeypa
         sections=[{"id": "publications", "source": "publications", "citation_style": "cv.csl"}],
     )
     monkeypatch.setattr("parcours.core.build.load_views", lambda path: {"publications": view})
+    return repo, profile
+
+
+def test_citation_style_adds_a_formatted_citation_to_each_row(tmp_path, monkeypatch):
+    repo, profile = _cited_repo(tmp_path, monkeypatch)
 
     entries = build_rendercv_data(repo, profile)["cv"]["sections"]["Publications"]
 
@@ -1144,3 +1149,24 @@ def test_build_reports_a_schema_collision_as_a_build_error(tmp_path, monkeypatch
 
     with pytest.raises(BuildError, match="collides"):
         build_rendercv_data(repo, profile)
+
+
+def test_resolve_sections_lists_titles_and_entries_in_profile_order(tmp_path, monkeypatch):
+    repo, profile = _curatorship_repo(tmp_path, monkeypatch)
+    profile.sections = [
+        {"id": "curatorship", "source": "curatorship"},
+        {"id": "exhibitions", "source": "exhibitions", "order_by": "venue"},
+    ]
+    sections = resolve_sections(repo, profile)
+    assert [title for title, _ in sections] == ["Curatorship", "Exhibitions"]
+    assert [e["name"] for e in sections[1][1]] == ["Gallery", "Museum", "Theatre"]
+
+
+def test_citation_entries_hold_only_the_citation_or_a_note(tmp_path, monkeypatch):
+    repo, profile = _cited_repo(tmp_path, monkeypatch)
+    with open(repo / "entries" / "publications.csv", "a") as fh:
+        fh.write("p3,gone\n")
+    [(title, entries)] = resolve_sections(repo, profile, citation_entries=True)
+    assert [list(e) for e in entries] == [["citation"]] * 3
+    assert "Gadgets" in entries[0]["citation"]
+    assert entries[2]["citation"] == "[citekey 'gone' not found in citation export]"
