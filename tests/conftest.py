@@ -1,3 +1,11 @@
+import os
+
+# Typer forces colored output when it sees these (GitHub Actions sets the
+# first), which would break tests that read help text. It looks once, at
+# import time, so this has to come before anything imports it.
+for _name in ("GITHUB_ACTIONS", "FORCE_COLOR", "PY_COLORS"):
+    os.environ.pop(_name, None)
+
 import pytest
 
 
