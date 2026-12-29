@@ -182,9 +182,22 @@ def _help_on_usage_error():
         raise _UsageError(message) from exc
 
 
+def _use_utf8_when_redirected() -> None:
+    """Python writes redirected output in the system's own encoding, which
+    on Windows can't hold every character (`parco list > file` crashed on
+    a Polish title). A terminal is left alone: it handles Unicode itself."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure") and not stream.isatty():
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
+
+
 class HelpfulGroup(TyperGroup):
     """The root command: any usage error, in it or in a subcommand, comes
     with the help of the command concerned."""
+
+    def main(self, *args, **kwargs):
+        _use_utf8_when_redirected()
+        return super().main(*args, **kwargs)
 
     def make_context(self, *args, **kwargs):
         with _help_on_usage_error():
