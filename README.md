@@ -192,7 +192,7 @@ Tests use fixture data only — never real CV data — and core tests touch no g
 
 ## Roadmap
 
-See [`SPECS.md`](SPECS.md)'s "Design status" and "Explicitly deferred / out of scope for v1" sections for the current, living list of what's built, what's designed but not built, and what's deliberately out of scope — that list changes as the project moves, so it isn't duplicated here.
+See [`ROADMAP.md`](ROADMAP.md) for what comes next, in order, cut into slices. [`SPECS.md`](SPECS.md)'s "Design status" section says what is built today.
 
 ## License
 

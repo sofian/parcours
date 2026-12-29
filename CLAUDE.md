@@ -4,7 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-Pre-implementation: the repo contains only `SPECS.md` (the design spec) and `LICENSE`. There is no code, build system, or test suite yet. `SPECS.md` is the source of truth — read it before making architectural decisions, and update it when a decision changes.
+The core and CLI are implemented and tested (`init`, `add`/`edit`/`delete`/`list`, `lint`, `build`, `query`, `stats`, `import ccv`, `refresh rates`, `commit`, `sync`). `SPECS.md` is the source of truth for how things work — read it before making architectural decisions, and update it when a decision changes.
+
+`ROADMAP.md` lists what comes next as ordered slices. Before starting a slice, clarify it interactively with the maintainer until it is fully defined (design in `docs/superpowers/specs/`, then a plan); only then write code. Update the slice's status in `ROADMAP.md` as it moves.
 
 **Parcours** is a personal, git-tracked academic/artistic CV data system (CLI command: `parco`). CSV files are the source of truth; DuckDB queries them in place; output goes to RenderCV (PDF/LaTeX/Typst/HTML) or Pandoc (DOCX), with citeproc + CSL for citations. Built for one user but meant to be reusable, so **nothing person-specific may be hardcoded** — categories, vocab, translations, and profiles are all config.
 

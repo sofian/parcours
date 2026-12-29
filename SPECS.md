@@ -3322,10 +3322,9 @@ up in whichever future plan next touches the area:
    input for DOCX~~ — resolved by a spike (see Output formats): viable,
    with one known, acceptable-for-v1 limitation (vertical spacing, not
    data loss).
-2. The CCV importer (`core/import_ccv.py`, see CCV export structure)
-   still needs to be built and tested against a real exported file —
-   the structure and category mapping are documented, but the parser
-   itself doesn't exist yet.
+2. ~~The CCV importer (`core/import_ccv.py`, see CCV export structure)
+   still needs to be built and tested against a real exported file~~ —
+   resolved: `parco import ccv` is implemented (see CLI's "Import").
 3. **Declared translatable fields.** Bilingual fields are a naming
    convention today — `<name>_en`/`<name>_fr`, detected at render time
    by `templating.resolve_field` — with `en`/`fr` hardcoded. A cleaner
