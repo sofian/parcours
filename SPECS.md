@@ -2706,10 +2706,18 @@ source shared by the three other discoverability aids below:
   `--by` field, or `add`/`edit` `--field` flag answers "Did you mean …?"
   (via `difflib`), lists the valid names, and points to `parco schema
   <category>`.
+- **Incomplete commands show help.** `parco` alone, or a command that
+  needs arguments and got none (`parco build`, `parco add`, `parco
+  refresh`), prints its help with no error. Any other usage error
+  (unknown command or option, missing argument) prints the help of the
+  command concerned, then the error, both on stderr with exit code 2. A
+  category typed as a command (`parco grants`) points to `parco list`
+  and `parco schema`. Commands that work without arguments (`lint`,
+  `list`, `schema`, `stats`…) still just run.
 - **`--help` knows the category.** `list`, `stats`, `add`, `edit` and
   `delete` end their help with the fields of the category on the same
-  command line (`parco stats grants --help`), or with a pointer to
-  `parco schema` when none is given. `--help` fires mid-parse, before
+  command line (`parco stats grants --help`), or with the category names
+  and a pointer to `parco schema` when none is given. `--help` fires mid-parse, before
   the category argument is stored, so the command class keeps the raw
   tokens to find it.
 - **Shell completion.** Category arguments complete to category names;

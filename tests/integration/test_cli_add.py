@@ -107,11 +107,11 @@ def test_add_unknown_category_exits_cleanly(tmp_path, monkeypatch):
     assert "widgets" in result.stdout
 
 
-def test_add_with_no_category_shows_a_real_error_and_the_available_categories(tmp_path, monkeypatch):
+def test_edit_with_no_category_shows_a_real_error_and_the_available_categories(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
     monkeypatch.chdir(repo)
 
-    result = runner.invoke(app, ["add"])
+    result = runner.invoke(app, ["edit", "--search", "x"])
 
     assert result.exit_code == 2
     assert "required" in result.stdout.lower()

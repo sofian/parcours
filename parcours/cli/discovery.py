@@ -4,9 +4,12 @@ on the command line (see SPECS.md, "CLI" -> "Schema"). Everything here
 must fail quietly — a broken repo or a missing file should give no
 completions or a plain help page, never a traceback."""
 
+import contextlib
+import sys
 from pathlib import Path
 
-from typer.core import TyperCommand
+import typer
+from typer.core import TyperCommand, TyperGroup
 
 from ..core.handlers import load_handler
 from ..core.handlers.base import HandlerContext
@@ -122,7 +125,7 @@ def _fields_epilog(raw_args: list[str], has_by: bool) -> str:
     schemas = _schemas(data_dir)
     category = next((arg for arg in raw_args if arg in schemas), None)
     if category is None:
-        return general
+        return f"Categories: {', '.join(sorted(schemas))}\n\n{general}" if schemas else general
 
     schema = schemas[category]
     lines = [f"Fields in '{category}': {', '.join(schema.field_names())}"]
@@ -155,6 +158,51 @@ class CategoryHelpCommand(TyperCommand):
             return super().format_help(ctx, formatter)
         finally:
             self.epilog = original
+
+
+# Click's UsageError, reached through typer's public API: recent typer
+# versions bundle their own copy of click, older ones import the real one.
+_UsageError = typer.BadParameter.__base__
+
+
+@contextlib.contextmanager
+def _help_on_usage_error():
+    """Print the full help of the command that failed to parse before the
+    error itself, on stderr so redirected output stays clean."""
+    try:
+        yield
+    except _UsageError as exc:
+        # A bare command (`no_args_is_help`) has already printed its help.
+        if exc.ctx is None or type(exc).__name__ == "NoArgsIsHelpError":
+            raise
+        message = exc.format_message()
+        with contextlib.redirect_stdout(sys.stderr):
+            typer.echo(exc.ctx.get_help())
+        # Without a context, the error doesn't repeat the usage line.
+        raise _UsageError(message) from exc
+
+
+class HelpfulGroup(TyperGroup):
+    """The root command: any usage error, in it or in a subcommand, comes
+    with the help of the command concerned."""
+
+    def make_context(self, *args, **kwargs):
+        with _help_on_usage_error():
+            return super().make_context(*args, **kwargs)
+
+    def invoke(self, ctx):
+        with _help_on_usage_error():
+            return super().invoke(ctx)
+
+    def resolve_command(self, ctx, args):
+        try:
+            return super().resolve_command(ctx, args)
+        except _UsageError as exc:
+            # `parco grants`: not a command, but say which ones take it.
+            name = args[0]
+            if name in _schemas(_data_dir()):
+                exc.message += f" '{name}' is a category: try 'parco list {name}' or 'parco schema {name}'."
+            raise
 
 
 # Where Typer's installer writes each shell's completion script — used to

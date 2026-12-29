@@ -74,6 +74,7 @@ from .table import render_table, terminal_width
 from ..core.vocab import VocabError, load_vocab
 from .discovery import (
     CategoryHelpCommand,
+    HelpfulGroup,
     complete_by,
     complete_category,
     complete_field,
@@ -97,7 +98,7 @@ from .wizard import (
     search_rows,
 )
 
-app = typer.Typer()
+app = typer.Typer(cls=HelpfulGroup, no_args_is_help=True)
 
 
 @app.callback()
@@ -349,7 +350,7 @@ def _print_csv(columns: list[str], rows: list[dict]) -> None:
         writer.writerow([row.get(col, "") for col in columns])
 
 
-@app.command()
+@app.command(no_args_is_help=True)
 def query(
     sql: str = typer.Argument(..., help="A SELECT (or WITH...SELECT) query, e.g. \"SELECT year, count(*) FROM publications GROUP BY year\""),
     fmt: str = typer.Option("table", "--format", help="Output format: table, csv, or json"),
@@ -1145,7 +1146,7 @@ def _reject_unknown_fields(schema: CategorySchema, prefill: dict[str, str]) -> N
     raise typer.Exit(code=2)
 
 
-@app.command(cls=CategoryHelpCommand, context_settings={"ignore_unknown_options": True, "allow_extra_args": True})
+@app.command(cls=CategoryHelpCommand, no_args_is_help=True, context_settings={"ignore_unknown_options": True, "allow_extra_args": True})
 def add(
     ctx: typer.Context,
     category: str = typer.Argument(None, help="Category to add an entry to", autocompletion=complete_category),
@@ -1180,7 +1181,7 @@ def add(
         typer.echo(f"Added {category} entry {row['id']}.")
 
 
-@app.command(cls=CategoryHelpCommand, context_settings={"ignore_unknown_options": True, "allow_extra_args": True})
+@app.command(cls=CategoryHelpCommand, no_args_is_help=True, context_settings={"ignore_unknown_options": True, "allow_extra_args": True})
 def edit(
     ctx: typer.Context,
     category: str = typer.Argument(None, help="Category to edit an entry in", autocompletion=complete_category),
@@ -1226,7 +1227,7 @@ def edit(
         typer.echo(f"Edited {category} entry {updated['id']}.")
 
 
-@app.command(cls=CategoryHelpCommand)
+@app.command(cls=CategoryHelpCommand, no_args_is_help=True)
 def delete(
     category: str = typer.Argument(None, help="Category to delete an entry from", autocompletion=complete_category),
     search: str = typer.Option(..., "--search", help="Text to search for"),
@@ -1266,7 +1267,7 @@ def delete(
         typer.echo(f"Deleted {category} entry {row['id']}.")
 
 
-refresh_app = typer.Typer(help="Catch up with an external source that updates on its own (see SPECS.md, \"Refresh\").")
+refresh_app = typer.Typer(no_args_is_help=True, help="Catch up with an external source that updates on its own (see SPECS.md, \"Refresh\").")
 app.add_typer(refresh_app, name="refresh")
 
 
@@ -1289,7 +1290,7 @@ def refresh_rates_command():
         typer.echo("reference/rates.csv already had uncommitted changes, so it was not committed.")
 
 
-import_app = typer.Typer(help="Bulk-seed data from a one-time export file (see SPECS.md, \"Import\").")
+import_app = typer.Typer(no_args_is_help=True, help="Bulk-seed data from a one-time export file (see SPECS.md, \"Import\").")
 app.add_typer(import_app, name="import")
 
 
@@ -1331,7 +1332,7 @@ def _print_import_report(report: ImportReport) -> None:
             typer.echo(f"  {label}: {count}")
 
 
-@import_app.command(name="ccv")
+@import_app.command(name="ccv", no_args_is_help=True)
 def import_ccv(
     file: Path = typer.Option(
         ..., "--file", exists=True, dir_okay=False, readable=True,
@@ -1369,6 +1370,7 @@ def import_ccv(
 
 
 translation_app = typer.Typer(
+    no_args_is_help=True,
     help="Manage translations.csv: UI section titles and content glossaries (e.g. place names)."
 )
 app.add_typer(translation_app, name="translation")
@@ -1379,7 +1381,7 @@ _CATEGORY_HELP = (
 )
 
 
-@translation_app.command(name="add")
+@translation_app.command(name="add", no_args_is_help=True)
 def translation_add(
     category: str = typer.Argument(..., help=_CATEGORY_HELP),
     entry_id: str = typer.Argument(..., metavar="ID", help="The glossary key / label id"),
@@ -1413,7 +1415,7 @@ def translation_add(
         typer.echo(f"Added translation {entry.category}:{entry.id}.")
 
 
-@translation_app.command(name="edit")
+@translation_app.command(name="edit", no_args_is_help=True)
 def translation_edit(
     category: str = typer.Argument(..., help=_CATEGORY_HELP),
     entry_id: str = typer.Argument(..., metavar="ID", help="The glossary key / label id"),
@@ -1453,7 +1455,7 @@ def translation_edit(
         typer.echo(f"Edited translation {entry.category}:{entry.id}.")
 
 
-@translation_app.command(name="delete")
+@translation_app.command(name="delete", no_args_is_help=True)
 def translation_delete(
     category: str = typer.Argument(..., help=_CATEGORY_HELP),
     entry_id: str = typer.Argument(..., metavar="ID", help="The glossary key / label id"),
@@ -1521,7 +1523,7 @@ def translation_list(
         typer.echo(f"category={e.category}, id={e.id}, en={e.en or '(blank)'}, fr={e.fr or '(blank)'}")
 
 
-@app.command()
+@app.command(no_args_is_help=True)
 def build(
     profile: str = typer.Option(..., "--profile", help="Profile name (profiles/<name>.yaml, no extension)"),
     fmt: str = typer.Option(None, "--format", help="Output format: pdf, typst, html, or markdown (defaults to the profile's own meta.format)"),
