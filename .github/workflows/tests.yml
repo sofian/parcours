@@ -40,8 +40,10 @@ jobs:
       - name: List sample entries
         working-directory: tests/fixtures/sample_repo
         run: parco list exhibitions
-      - name: Build the sample CV as Markdown
+      # One step each: PowerShell only reports a step's last command.
+      - name: Build the English sample CV as Markdown
         working-directory: tests/fixtures/sample_repo
-        run: |
-          parco build --profile academic-en --format markdown --output-dir "${{ runner.temp }}/cv"
-          parco build --profile academic-fr --format markdown --output-dir "${{ runner.temp }}/cv"
+        run: parco build --profile academic-en --format markdown --output-dir "${{ runner.temp }}/cv"
+      - name: Build the French sample CV as Markdown
+        working-directory: tests/fixtures/sample_repo
+        run: parco build --profile academic-fr --format markdown --output-dir "${{ runner.temp }}/cv"
