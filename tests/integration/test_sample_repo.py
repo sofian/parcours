@@ -2,7 +2,9 @@
 stay valid and in step with the starter config that `parco init` ships."""
 
 import csv
+import os
 import shutil
+import sysconfig
 from pathlib import Path
 
 import pytest
@@ -59,6 +61,18 @@ def test_sample_repo_builds_markdown(tmp_path, profile_name, heading):
     text = run_build(SAMPLE_REPO, profile, "markdown", tmp_path).read_text(encoding="utf-8")
     assert "Ada Exemple" in text
     assert heading in text
+
+
+@pytest.mark.parametrize("profile_name", ["academic-en", "academic-fr"])
+def test_sample_repo_renders_through_the_real_rendercv(tmp_path, monkeypatch, profile_name):
+    """The one test that runs RenderCV itself: it alone can show that our
+    data passes its validation and that it starts on each platform."""
+    monkeypatch.setenv("PATH", sysconfig.get_path("scripts") + os.pathsep + os.environ["PATH"])
+    # What a system whose encoding isn't UTF-8 (Windows) gives RenderCV.
+    monkeypatch.setenv("PYTHONIOENCODING", "cp1252")
+    profile = load_profile(SAMPLE_REPO / "profiles", profile_name)
+    text = run_build(SAMPLE_REPO, profile, "typst", tmp_path).read_text(encoding="utf-8")
+    assert "Festival Światło" in text
 
 
 def test_sample_repo_lints_clean_with_windows_line_endings(tmp_path):

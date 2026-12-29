@@ -5,6 +5,7 @@ is `run_build`'s subprocess call out to the external `rendercv` CLI,
 treated like Pandoc elsewhere in this codebase."""
 
 import datetime
+import os
 import shutil
 import subprocess
 import tempfile
@@ -556,7 +557,10 @@ def run_build(
                     _FORMAT_PATH_FLAGS[fmt], str(output_path),
                     "--output-folder", str(scratch_dir / "rendercv_output"),
                 ],
-                check=True, capture_output=True, text=True,
+                check=True, capture_output=True, encoding="utf-8", errors="replace",
+                # RenderCV prints a check mark, which crashes it when its
+                # captured output is in Windows' own encoding.
+                env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"},
             )
         except subprocess.CalledProcessError as exc:
             # RenderCV prints its validation-error table to stdout, not

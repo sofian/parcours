@@ -65,7 +65,7 @@ def test_build_writes_the_rendered_file(tmp_path, monkeypatch):
     )
     monkeypatch.chdir(repo)
 
-    def _fake_render(cmd, check, capture_output, text):
+    def _fake_render(cmd, **kwargs):
         # cmd = ["rendercv", "render", <input>, path_flag, <output>, ...disable_flags]
         output_path = cmd[4]
         __import__("pathlib").Path(output_path).write_bytes(b"fake pdf bytes")
@@ -100,7 +100,7 @@ def test_build_force_bypasses_lint_gate(tmp_path, monkeypatch):
     )
     monkeypatch.chdir(repo)
 
-    def _fake_render(cmd, check, capture_output, text):
+    def _fake_render(cmd, **kwargs):
         output_path = cmd[4]
         __import__("pathlib").Path(output_path).write_bytes(b"fake pdf bytes")
 
@@ -143,7 +143,7 @@ def test_build_respects_custom_output_dir(tmp_path, monkeypatch):
     )
     monkeypatch.chdir(repo)
 
-    def _fake_render(cmd, check, capture_output, text):
+    def _fake_render(cmd, **kwargs):
         output_path = cmd[4]
         __import__("pathlib").Path(output_path).write_bytes(b"fake pdf bytes")
 
