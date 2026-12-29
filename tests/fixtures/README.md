@@ -5,7 +5,9 @@ an invented person (Ada Exemple). Every entry is made up. The test suite
 and CI lint it and build its two profiles.
 
 - **Never run a writing command inside it** (`parco add`, `edit`,
-  `delete`, `lint --fix`, `commit`, `sync`). It is plain files with no
+  `delete`, `lint --fix`, `commit`, `sync`, `translation`, `refresh`).
+  `stats` and `query` write too when an exchange rate is missing: give any
+  new amount a row in `reference/rates.csv`. The repo is plain files with no
   `.git` of its own, so git would commit to this code repo instead.
 - A test that needs git, or that writes, copies it to a temp dir first
   (and runs `git init` there if needed).

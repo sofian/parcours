@@ -35,14 +35,11 @@ Status values: `planned` → `clarifying` → `defined` → `in progress` →
 `parco sync` pushes to every remote in `sync.yaml`, behind a lint gate,
 with `--non-interactive` for unattended runs.
 
-### 0.2 Continuous integration (`in progress`)
+### 0.2 Continuous integration (`done`)
 
-GitHub Actions running pytest on Ubuntu, macOS and Windows with Python
-3.11, 3.12 and 3.14, plus `parco lint` against fixture data. It comes early
-because the next slices migrate data files, and those migrations should
-be tested on every platform.
-
-- To settle: how Pandoc and RenderCV are installed on the runners.
+GitHub Actions runs the suite on Linux, macOS and Windows with Python
+3.12 and 3.14, and checks a sample data repo (`tests/fixtures/sample_repo/`)
+that later slices can test their migrations on.
 
 ## Phase 1: lighter data by hand
 

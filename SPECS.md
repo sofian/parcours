@@ -2400,9 +2400,10 @@ tooling required, just discipline about the boundary from day one.
 - **Cross-platform CI via GitHub Actions** (`.github/workflows/tests.yml`):
   `ubuntu-latest` / `macos-latest` / `windows-latest`, each with Python
   3.12 and 3.14, on every push to `main`, every pull request, and on
-  demand (RenderCV 2.8 needs Python 3.12). Free on GitHub's public runners, since the code (not the
-  data) is public. Neither Pandoc nor Typst is installed: tests replace
-  the RenderCV call.
+  demand (RenderCV 2.8 needs Python 3.12). Free on GitHub's public
+  runners, since the code (not the data) is public. Pandoc isn't installed. Tests replace the RenderCV
+  call, except one that has it write the sample CV's Typst source; no PDF
+  is rendered.
 - **Output encoding:** output redirected to a file or another program is
   always UTF-8, on every platform; a terminal keeps its own encoding.
 - **Cross-platform-specific test worth including:** CSV read/write
@@ -3264,6 +3265,11 @@ up in whichever future plan next touches the area:
   something different (a CSV column name) at every other call site.
 - No lint check yet for duplicate `id` values within a single category,
   even though `id` is the primary key `find_matches` relies on.
+- `education.specialization` is optional in the starter schema, but
+  RenderCV requires an `area` for every education entry: a row without
+  one passes lint, then fails a PDF, Typst or HTML build.
+- `parco`'s CSV output may show blank lines on Windows when redirected
+  (`\r\r\n` line ends); seen in review, not reproduced.
 - ~~No `.github/workflows/` CI exists yet~~ — see Testing & CI
   (resolved).
 - The wizard's dedup-warning screen prints the matched rule's raw Python
