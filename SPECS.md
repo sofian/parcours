@@ -2395,40 +2395,27 @@ tooling required, just discipline about the boundary from day one.
     unit/          # test_entries.py, test_dedup.py, test_lint.py,
                     # test_vocab.py, test_build.py, test_cite.py
     integration/   # test_cli_add.py, test_sync.py
-    fixtures/      # sample_publications.csv, sample_grants.csv,
-                    # vocab.yaml, translations.csv
+    fixtures/      # sample_repo/ (a complete data repo, see below)
   ```
-- **Cross-platform CI via GitHub Actions** — matrix build across
-  `ubuntu-latest` / `macos-latest` / `windows-latest` and a couple of
-  Python versions, run on every push/PR:
-  ```yaml
-  name: Tests
-  on: [push, pull_request]
-  jobs:
-    test:
-      strategy:
-        matrix:
-          os: [ubuntu-latest, macos-latest, windows-latest]
-          python-version: ["3.11", "3.12"]
-      runs-on: ${{ matrix.os }}
-      steps:
-        - uses: actions/checkout@v4
-        - uses: actions/setup-python@v5
-          with:
-            python-version: ${{ matrix.python-version }}
-        - run: pip install -e ".[dev]"
-        - run: pytest tests/ -v
-  ```
-  Free on GitHub's public runners for an open-source repo, which fits
-  since the code (not the data) is meant to be public.
+- **Cross-platform CI via GitHub Actions** (`.github/workflows/tests.yml`):
+  `ubuntu-latest` / `macos-latest` / `windows-latest`, each with Python
+  3.11, 3.12 and 3.14, on every push to `main`, every pull request, and
+  on demand. Free on GitHub's public runners, since the code (not the
+  data) is public. Neither Pandoc nor Typst is installed: tests replace
+  the RenderCV call.
 - **Cross-platform-specific test worth including:** CSV read/write
   round-tripping and line-ending handling, since this is a common source
   of subtle Windows-vs-Unix bugs that unit tests on Linux alone won't
   catch.
-- **CI also runs `parco lint` against fixture data** as a
-  basic regression check that the tool's own validation logic still
-  behaves correctly — cheap to add given the fixtures already exist for
-  other tests.
+- **Sample data repo** (`tests/fixtures/sample_repo/`): a complete data
+  repo as `parco init` produces it, for an invented person, with rows in
+  every category. pytest checks that it lints with no errors or warnings,
+  that both its profiles build as Markdown, and that its schemas, vocab
+  and views are identical to the starter config. CI also runs
+  `parco lint`, `list` and `build` on it through the installed command.
+  It has no `.git` of its own, so **writing commands must never be run
+  inside it** (git would commit to the code repo): copy it to a temp dir
+  first.
 
 ## CLI
 
@@ -3275,10 +3262,8 @@ up in whichever future plan next touches the area:
   something different (a CSV column name) at every other call site.
 - No lint check yet for duplicate `id` values within a single category,
   even though `id` is the primary key `find_matches` relies on.
-- No `.github/workflows/` CI exists yet, despite Testing & CI's
-  requirement (pytest × 3 OSes × 2 Pythons, plus `parco lint` against
-  fixture data). Still not scheduled in any plan yet — should be picked
-  up explicitly, not silently deferred again.
+- ~~No `.github/workflows/` CI exists yet~~ — see Testing & CI
+  (resolved).
 - The wizard's dedup-warning screen prints the matched rule's raw Python
   `repr` (e.g. `Matched dedup rule [{'fuzzy': 'title_en'}]`) plus the
   existing row's bare id, with no summary of what that existing entry
@@ -3300,13 +3285,8 @@ up in whichever future plan next touches the area:
   `_find_repo_or_exit`, matching the existing `_load_schema_or_exit`/
   `_load_vocab_and_handler_or_exit` naming pattern, when the `list` and
   `translation` commands were added (resolved).
-- Tests don't isolate `PARCO_DATA_DIR`; since `find_data_repo` checks it
-  before any cwd-relative marker, a real value set in the environment
-  running the test suite could redirect a test run at a real data repo
-  rather than a fixture. An autouse `conftest.py` fixture clearing it
-  would close this — can't corrupt data, only misdirect a test run, but
-  contradicts the "core tests touch no... real data" testing rule in
-  spirit.
+- ~~Tests don't isolate `PARCO_DATA_DIR`~~ — an autouse fixture in
+  `tests/conftest.py` clears it (resolved).
 - `core/entries.py`'s auto-commit does `git add <file>` then a bare
   `git commit -m <message>` (no `-- <file>` scoping), so any other
   already-staged file in the data repo rides along into the same commit.

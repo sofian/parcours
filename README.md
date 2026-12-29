@@ -1,5 +1,7 @@
 # Parcours
 
+[![Tests](https://github.com/sofian/parcours/actions/workflows/tests.yml/badge.svg)](https://github.com/sofian/parcours/actions/workflows/tests.yml)
+
 A personal, portable system for maintaining academic and artistic CV data as structured, git-tracked plain text — with a command-line tool (`parco`) to enter data through a wizard, validate it, and generate CV documents in multiple versions and languages.
 
 > **Status:** the core is implemented and usable today — scaffold a new data repo with `parco init`, enter data with `parco add`/`edit`/`delete`/`list`, validate it with `parco lint`, render a CV with `parco build`, run ad-hoc SQL with `parco query`, count entries with `parco stats`, format citations with `parco list --format citation`, and back everything up to your git remotes with `parco sync`. `parco refresh zotero` isn't built yet — see [`SPECS.md`](SPECS.md)'s "Design status" section for the current, authoritative breakdown of what's built vs. planned.
@@ -188,7 +190,7 @@ venv/bin/pip install -e ".[dev]"
 venv/bin/pytest tests/ -v
 ```
 
-Tests use fixture data only — never real CV data — and core tests touch no git repo beyond a temp dir except where the module under test *is* git integration (e.g. `init`'s own `git init`). CI isn't wired up yet.
+Tests use fixture data only — never real CV data — and core tests touch no git repo beyond a temp dir except where the module under test *is* git integration (e.g. `init`'s own `git init`). GitHub Actions runs the suite on Linux, macOS and Windows with Python 3.11, 3.12 and 3.14, and checks the sample data repo in [`tests/fixtures/sample_repo/`](tests/fixtures/README.md).
 
 ## Roadmap
 
