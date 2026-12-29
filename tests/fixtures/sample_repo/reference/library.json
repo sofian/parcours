@@ -1,0 +1,178 @@
+[
+  {
+    "id": "exempleListeningMachines2023",
+    "type": "article-journal",
+    "title": "Listening Machines: Notes on Attentive Robots",
+    "author": [
+      {
+        "family": "Exemple",
+        "given": "Ada"
+      },
+      {
+        "family": "Fictif",
+        "given": "Jean"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2023,
+          4
+        ]
+      ]
+    },
+    "container-title": "Journal of Sample Studies",
+    "volume": "12",
+    "issue": "2",
+    "page": "101-118",
+    "language": "en"
+  },
+  {
+    "id": "exempleMarees2021",
+    "type": "chapter",
+    "title": "Composer avec les marées",
+    "author": [
+      {
+        "family": "Exemple",
+        "given": "Ada"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2021
+        ]
+      ]
+    },
+    "container-title": "Arts et machines",
+    "publisher": "Presses Modèle",
+    "publisher-place": "Montréal",
+    "page": "45-60",
+    "language": "fr"
+  },
+  {
+    "id": "modeleCarnet2022",
+    "type": "chapter",
+    "title": "Petit carnet de marées",
+    "author": [
+      {
+        "family": "Modèle",
+        "given": "Paul"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2022,
+          3
+        ]
+      ]
+    },
+    "container-title": "Marées",
+    "publisher": "Galerie Modèle"
+  },
+  {
+    "id": "wzorQuiet2023",
+    "type": "chapter",
+    "title": "On Quiet Machines",
+    "author": [
+      {
+        "family": "Wzór",
+        "given": "Maria"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2023,
+          10
+        ]
+      ]
+    },
+    "container-title": "Quiet Machines",
+    "publisher": "Muzeum Przykład"
+  },
+  {
+    "id": "testaSlowTide2021",
+    "type": "article-magazine",
+    "title": "Slow Tide, Reviewed",
+    "author": [
+      {
+        "family": "Testa",
+        "given": "Nino"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2021,
+          6,
+          2
+        ]
+      ]
+    },
+    "container-title": "Sample Art Review"
+  },
+  {
+    "id": "sampleEcho2023",
+    "type": "article-journal",
+    "title": "Walking the Echo Garden",
+    "author": [
+      {
+        "family": "Sample",
+        "given": "Rosa"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2023,
+          9
+        ]
+      ]
+    },
+    "container-title": "Garden Quarterly"
+  },
+  {
+    "id": "journalRobots2022",
+    "type": "broadcast",
+    "title": "Robots on the Air",
+    "author": [
+      {
+        "family": "Témoin",
+        "given": "Claire"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2022,
+          10,
+          1
+        ]
+      ]
+    },
+    "publisher": "Radio Exemple"
+  },
+  {
+    "id": "gazetteTides2021",
+    "type": "article-newspaper",
+    "title": "Artist Turns Tides into Motion",
+    "author": [
+      {
+        "family": "Placeholder",
+        "given": "Sam"
+      }
+    ],
+    "issued": {
+      "date-parts": [
+        [
+          2021,
+          5,
+          14
+        ]
+      ]
+    },
+    "container-title": "The Sample Gazette"
+  }
+]

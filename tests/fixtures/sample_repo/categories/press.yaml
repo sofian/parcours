@@ -1,0 +1,16 @@
+name: press
+handler: publications
+options:
+  bib: reference/library.bib
+  json: reference/library.json
+fields:
+  - {name: id,           generated: true}                    # press-2026-004
+  - {name: weight,       type: int}                          # optional; higher = appears earlier, refines/overrides date-based ordering
+  - {name: citekey,      required: true}                     # must resolve in the export, same rule as publications —
+                                                               # date, title, author and outlet all come from there
+  - {name: program}                                            # free text — the specific show/program, if any
+                                                               # (blank for print/text pieces)
+  - {name: description_en}
+  - {name: description_fr}
+  - {name: comment,      type: text}                               # notes for whoever enters the data; never on a CV by default, skipped by --search
+list_fields: [citekey, program]   # default `parco list` columns, in order (id is always first)

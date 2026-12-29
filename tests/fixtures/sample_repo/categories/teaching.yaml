@@ -1,0 +1,18 @@
+name: teaching
+handler: generic
+fields:
+  - {name: id,           generated: true}                # teaching-2026-004
+  - {name: weight,       type: int}                      # optional; higher = appears earlier, refines/overrides date-based ordering
+  - {name: course_label, required: true}                 # e.g. EDM1600, COM1001 — CCV has no equivalent, filled in manually
+  - {name: title_en}
+  - {name: title_fr}
+  - {name: role, glossary: role}                          # free text, e.g. Professor
+  - {name: organization, required: true, glossary: organization}  # resolved from CCV's refTable (see CCV export structure)
+  - {name: department, glossary: organization}
+  - {name: start_date,   type: date, precision: month, required: true}  # first month of this specific offering
+  - {name: end_date,     type: date, precision: month, required: true}  # last month of this specific offering
+  - {name: comment,      type: text}                               # notes for whoever enters the data; never on a CV by default, skipped by --search
+list_fields: [course_label, title, organization, start_date]   # default `parco list` columns, in order (id is always first)
+dedup:
+  - when: [{exact: course_label}, {exact: organization}, {overlap: [start_date, end_date]}]
+    as: duplicate

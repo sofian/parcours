@@ -1,0 +1,3 @@
+id,weight,role,title,description_en,description_fr,start_date,end_date,url,comment
+ff8f78,,lead-developer,tidelib,Library for reading tide tables.,Bibliothèque de lecture de tables de marée.,2020,,https://example.org/tidelib,
+5e31ca,,contributor,echokit,Audio toolkit for small robots.,Outils audio pour petits robots.,2018,2021,,

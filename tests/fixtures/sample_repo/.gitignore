@@ -1,0 +1,10 @@
+# Build output
+build/
+
+# Editor/office lock, backup and OS files
+.~lock.*#
+~$*
+*~
+.*.swp
+.DS_Store
+Thumbs.db

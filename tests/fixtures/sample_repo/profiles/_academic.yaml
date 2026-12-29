@@ -1,0 +1,68 @@
+meta:
+  name: academic
+  format: pdf
+  theme: sb2nov
+  identity_variant: academic
+sections:
+- id: publications
+  source: publications
+  order_by: zotero_date desc
+- id: review
+  source: review
+  order_by: zotero_date desc
+- id: catalog
+  source: catalog
+  order_by: zotero_date desc
+- id: grants
+  source: grants
+  order_by: start_date desc
+- id: artworks
+  source: artworks
+  order_by: date desc
+- id: students
+  source: students
+- id: teaching
+  source: teaching
+  order_by: start_date desc
+- id: service
+  source: service
+  order_by: start_date desc
+- id: outreach
+  source: outreach
+  order_by: start_date desc
+- id: presentations
+  source: presentations
+  order_by: start_date desc
+- id: press
+  source: press
+  order_by: zotero_date desc
+- id: education
+  source: education
+  order_by: start_date desc
+- id: positions
+  source: positions
+  order_by: start_date desc
+- id: recognitions
+  source: recognitions
+  order_by: date desc
+- id: exhibitions
+  source: exhibitions
+  order_by: start_date desc
+- id: showcases
+  source: showcases
+  order_by: start_date desc
+- id: performances
+  source: performances
+  order_by: start_date desc
+- id: curatorship
+  source: curatorship
+  order_by: start_date desc
+- id: events
+  source: events
+  order_by: start_date desc
+- id: residencies
+  source: residencies
+  order_by: start_date desc
+- id: software
+  source: software
+  order_by: start_date desc

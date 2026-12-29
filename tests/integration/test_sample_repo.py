@@ -1,0 +1,71 @@
+"""Checks on the sample data repo (tests/fixtures/sample_repo): it must
+stay valid and in step with the starter config that `parco init` ships."""
+
+import csv
+import shutil
+from pathlib import Path
+
+import pytest
+
+import parcours
+from parcours.core.build import run_build
+from parcours.core.lint import run_lint
+from parcours.core.profiles import load_profile
+
+SAMPLE_REPO = Path(__file__).resolve().parents[1] / "fixtures" / "sample_repo"
+STARTER = Path(parcours.__file__).resolve().parent / "starter_config"
+
+
+def _rows(category: str) -> list[dict]:
+    with open(SAMPLE_REPO / "entries" / f"{category}.csv", encoding="utf-8", newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+def _category_names(root: Path) -> list[str]:
+    return sorted(path.stem for path in (root / "categories").glob("*.yaml"))
+
+
+def test_sample_repo_is_plain_files():
+    assert (SAMPLE_REPO / "parco.yaml").is_file()
+    assert not (SAMPLE_REPO / ".git").exists()
+
+
+def test_sample_repo_lints_clean():
+    assert (SAMPLE_REPO / "parco.yaml").is_file()
+    assert run_lint(SAMPLE_REPO) == []  # no errors and no warnings
+
+
+def test_sample_repo_config_matches_the_starter():
+    assert _category_names(SAMPLE_REPO) == _category_names(STARTER)
+    relative = [f"categories/{name}.yaml" for name in _category_names(STARTER)] + ["vocab.yaml", "views.yaml"]
+    for path in relative:
+        assert (SAMPLE_REPO / path).read_text(encoding="utf-8") == (STARTER / path).read_text(encoding="utf-8"), path
+
+
+def test_sample_repo_has_rows_in_every_category():
+    # Names come from the starter: a category added there needs sample rows.
+    for name in _category_names(STARTER):
+        assert len(_rows(name)) >= 2, name
+
+
+def test_sample_repo_has_text_outside_latin1():
+    text = (SAMPLE_REPO / "entries" / "exhibitions.csv").read_text(encoding="utf-8")
+    assert any(ord(char) > 0xFF for char in text)
+
+
+@pytest.mark.parametrize("profile_name, heading", [("academic-en", "Grants"), ("academic-fr", "Subventions")])
+def test_sample_repo_builds_markdown(tmp_path, profile_name, heading):
+    profile = load_profile(SAMPLE_REPO / "profiles", profile_name)
+    text = run_build(SAMPLE_REPO, profile, "markdown", tmp_path).read_text(encoding="utf-8")
+    assert "Ada Exemple" in text
+    assert heading in text
+
+
+def test_sample_repo_lints_clean_with_windows_line_endings(tmp_path):
+    copy = tmp_path / "repo"
+    shutil.copytree(SAMPLE_REPO, copy)
+    for path in copy.rglob("*"):
+        if path.suffix in {".csv", ".yaml", ".json"}:
+            data = path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+            path.write_bytes(data)
+    assert run_lint(copy) == []

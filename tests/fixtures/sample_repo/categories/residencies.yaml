@@ -1,0 +1,15 @@
+name: residencies
+handler: generic
+fields:
+  - {name: id,           generated: true}                       # res-2026-004
+  - {name: weight,       type: int}                             # optional; higher = appears earlier, refines/overrides date-based ordering
+  - {name: organization, required: true, glossary: organization}  # free text — e.g. "Hexagram", "LABoral"
+  - {name: city,         required: true, glossary: city}
+  - {name: country,      required: true, glossary: country}                          # pre-populated in translations.csv at `init`, see Translations
+  - {name: start_date,   type: date, precision: month, required: true}
+  - {name: end_date,     type: date, precision: month, required: true}
+  - {name: comment,      type: text}                               # notes for whoever enters the data; never on a CV by default, skipped by --search
+list_fields: [organization, city, country, start_date, end_date]   # default `parco list` columns, in order (id is always first)
+dedup:
+  - when: [{exact: organization}, {overlap: [start_date, end_date]}]
+    as: duplicate

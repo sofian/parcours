@@ -1,0 +1,8 @@
+# Where `parco sync` pushes this repo: one entry per git remote, e.g.
+#
+# remotes:
+#   - {name: origin, url: git@github.com:<you>/parcours-data.git}
+#   - {name: drive,  url: /media/<drive>/parcours-data.git}
+#
+# This repo holds personal data: only use private remotes.
+remotes: []

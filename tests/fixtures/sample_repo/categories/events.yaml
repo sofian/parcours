@@ -1,0 +1,30 @@
+name: events
+handler: generic
+fields:
+  - {name: id,            generated: true}
+  - {name: weight,        type: int}                                # optional; higher = appears earlier, refines/overrides date-based ordering
+  - {name: title_en}
+  - {name: title_fr}                                                # the event's own name — usually only one filled
+  - {name: event_en}
+  - {name: event_fr}                                                # enclosing event, if any (e.g. a colloquium inside a congress)
+  - {name: series}                                                  # the recurring event it's an edition of, if any — for grouping and counting, not displayed
+  - {name: format,        vocab: event_format}                      # conference / symposium / colloquium / study-day / workshop / seminar-series / festival / exhibition / program
+  - {name: organization,  glossary: organization}                   # who officially organized it, e.g. a research centre or network
+  - {name: role,          glossary: role}                           # free text — your part, e.g. "Co-organizer, as co-director"
+  - {name: selection,     vocab: selection}                         # refereed when accepted through a call; organized when nobody outside selected it
+  - {name: venue,         glossary: organization}
+  - {name: city,          required: true, glossary: city}
+  - {name: country,       required: true, required_unless: {city: Online}, glossary: country}
+  - {name: start_date,    type: date, precision: year, required: true}
+  - {name: end_date,      type: date, precision: year}              # multi-day events; blank = a single day
+  - {name: co_organizers, type: person_list}                        # "Last, First; Last, First"
+  - {name: description_en}
+  - {name: description_fr}
+  - {name: url}
+  - {name: comment,       type: text}                               # notes for whoever enters the data; never on a CV by default, skipped by --search
+list_fields: [title, event, role, start_date, end_date]   # default `parco list` columns, in order (id is always first)
+require_one_of:
+  - [title_en, title_fr]
+dedup:
+  - when: [{fuzzy: [title_en, title_fr]}, {same_year: start_date}]
+    as: duplicate

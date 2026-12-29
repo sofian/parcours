@@ -1,0 +1,3 @@
+id,weight,student_name,role,institution,degree_type,degree_status,supervision_start_date,supervision_end_date,degree_start_date,degree_end_date,thesis_title,present_position,present_organization,comment
+a1bbf7,,Rosa Sample,principal-supervisor,UEX,masters,completed,2020-09,2022-08,2020-09,2022-08,Listening with Machines,Doctoral student,UEX,
+db9a6e,,Nino Testa,co-supervisor,UEX,doctorate,in-progress,2023-01,,2023-01,,,,,

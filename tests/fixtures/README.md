@@ -1,0 +1,14 @@
+# Test fixtures
+
+`sample_repo/` is a complete data repo, as `parco init` produces it, for
+an invented person (Ada Exemple). Every entry is made up. The test suite
+and CI lint it and build its two profiles.
+
+- **Never run a writing command inside it** (`parco add`, `edit`,
+  `delete`, `lint --fix`, `commit`, `sync`). It is plain files with no
+  `.git` of its own, so git would commit to this code repo instead.
+- A test that needs git, or that writes, copies it to a temp dir first
+  (and runs `git init` there if needed).
+- Its `categories/`, `vocab.yaml` and `views.yaml` must stay identical to
+  `parcours/starter_config/`: when a starter file changes, copy it here,
+  and give any new category at least two rows.

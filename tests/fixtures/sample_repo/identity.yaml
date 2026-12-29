@@ -1,0 +1,9 @@
+name:
+  first: Ada
+  last: Exemple
+variants:
+  academic:
+    title_en: Artist-researcher
+    title_fr: Artiste-chercheuse
+    email: ada@example.org
+    homepage: https://example.org
