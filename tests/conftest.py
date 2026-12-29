@@ -2,6 +2,13 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
+def _no_real_data_dir(monkeypatch):
+    """`PARCO_DATA_DIR` wins over the working directory: one set in the
+    developer's shell must not point a test at a real data repo."""
+    monkeypatch.delenv("PARCO_DATA_DIR", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _no_shell_completion_setup(monkeypatch):
     """No test may touch the real shell config: `parco init`'s completion
     offer is skipped (no shell detected) unless a test opts back in, and
