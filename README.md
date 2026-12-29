@@ -47,6 +47,10 @@ Python package can't do for you. `parco init` offers to set it up at the end
 of its wizard; otherwise run `parco --install-completion` once (bash, zsh,
 fish or PowerShell) and open a new terminal.
 
+**`parcours` works too:** the command is installed under both names, so
+`parcours list grants` and `parco list grants` are the same. Tab completion is
+registered per name: run `parcours --install-completion` if you use the long one.
+
 ## Usage
 
 ```bash

@@ -1,7 +1,8 @@
 # Academic CV Data System — Design Spec
 
 **Project name:** Parcours. **CLI command:** `parco` (short alias for
-daily typing; the project/package identity stays "Parcours").
+daily typing; the project/package identity stays "Parcours"). The same
+command is also installed as `parcours`, for users who prefer the full name.
 
 **Contents:** [Purpose](#purpose) · [Architecture overview](#architecture-overview)
 · [Data layer](#data-layer) · [Category handlers](#category-handlers)

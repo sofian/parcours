@@ -14,6 +14,7 @@ dependencies = [
 
 [project.scripts]
 parco = "parcours.cli.main:app"
+parcours = "parcours.cli.main:app"
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]

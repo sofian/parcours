@@ -1,5 +1,8 @@
 """Help shown for bare, incomplete and invalid command lines."""
 
+import tomllib
+from pathlib import Path
+
 import pytest
 from typer.testing import CliRunner
 
@@ -74,3 +77,10 @@ def test_bare_parco_works_outside_a_data_repo(tmp_path, monkeypatch):
     monkeypatch.setattr("parcours.cli.discovery.find_data_repo", lambda: (_ for _ in ()).throw(RuntimeError))
     assert "Usage: root" in runner.invoke(app, []).stdout
     assert "No such command" in runner.invoke(app, ["grants"]).stderr
+
+
+def test_parcours_is_installed_as_an_alias_of_parco():
+    pyproject = Path(__file__).parents[2] / "pyproject.toml"
+    scripts = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["scripts"]
+
+    assert scripts["parcours"] == scripts["parco"]
