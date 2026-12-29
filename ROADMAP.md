@@ -35,7 +35,7 @@ Status values: `planned` → `clarifying` → `defined` → `in progress` →
 `parco sync` pushes to every remote in `sync.yaml`, behind a lint gate,
 with `--non-interactive` for unattended runs.
 
-### 0.2 Continuous integration (`defined`)
+### 0.2 Continuous integration (`in progress`)
 
 GitHub Actions running pytest on Ubuntu, macOS and Windows with Python
 3.11, 3.12 and 3.14, plus `parco lint` against fixture data. It comes early
