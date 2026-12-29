@@ -2,7 +2,7 @@
 
 A personal, portable system for maintaining academic and artistic CV data as structured, git-tracked plain text — with a command-line tool (`parco`) to enter data through a wizard, validate it, and generate CV documents in multiple versions and languages.
 
-> **Status:** the core is implemented and usable today — scaffold a new data repo with `parco init`, enter data with `parco add`/`edit`/`delete`/`list`, validate it with `parco lint`, render a CV with `parco build`, run ad-hoc SQL with `parco query`, count entries with `parco stats`, and format citations with `parco list --format citation`. Remote sync/import (`parco sync`/`refresh`/`import`) are still being designed and aren't built yet — see [`SPECS.md`](SPECS.md)'s "Design status" section for the current, authoritative breakdown of what's built vs. planned.
+> **Status:** the core is implemented and usable today — scaffold a new data repo with `parco init`, enter data with `parco add`/`edit`/`delete`/`list`, validate it with `parco lint`, render a CV with `parco build`, run ad-hoc SQL with `parco query`, count entries with `parco stats`, format citations with `parco list --format citation`, and back everything up to your git remotes with `parco sync`. `parco refresh zotero` isn't built yet — see [`SPECS.md`](SPECS.md)'s "Design status" section for the current, authoritative breakdown of what's built vs. planned.
 
 ## Why
 
@@ -101,9 +101,34 @@ parco list exhibitions --format text      # one readable line per entry, through
 
 ```bash
 parco refresh zotero --collection "CV"
-parco import ccv --file export.xml --dry-run
-parco sync
 ```
+
+### Backing up with `parco sync`
+
+`parco init` asks for a git remote; you can also add one any time. Only use
+**private** ones:
+
+```bash
+parco sync --add git@github.com:<you>/parcours-data.git          # named origin
+parco sync --add /media/<drive>/parcours-data.git --name drive
+```
+
+They are listed in the data repo's `sync.yaml`, which you can edit by hand:
+
+```yaml
+remotes:
+  - {name: origin, url: git@github.com:<you>/parcours-data.git}
+  - {name: drive,  url: /media/<drive>/parcours-data.git}
+```
+
+```bash
+parco sync                          # lint, commit pending changes, push to every remote
+parco sync --remote origin          # just one
+parco sync --non-interactive        # for cron: never asks anything
+```
+
+It only pushes (no pull yet) and never forces: a remote that has commits you
+don't is reported and left as it is.
 
 ## Data layout
 

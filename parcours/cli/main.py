@@ -4,16 +4,18 @@ architecture: modular core + thin interfaces")."""
 
 import csv
 import dataclasses
+import datetime
 import json
 import sys
 from pathlib import Path
 
+import platformdirs
 import typer
 
 from ..core.build import BuildError, run_build
 from ..core.ccv_xml import CcvParseError
 from ..core.citations import UnknownCitationStyle, render_citations, resolve_style
-from ..core.commit import commit_pending
+from ..core.commit import CommitResult, commit_pending
 from ..core.data import (
     NotASelectQuery,
     category_csv_path,
@@ -58,6 +60,10 @@ from ..core.stats import (
     STATISTICS, Measure, UnknownStatistic, UnknownStatsField, active_year_counts, aggregate_counts, group_key,
     has_end_date, number, overlaps_window, resolve_statistics, row_interval, row_year, summarize,
     values_by_group, year_span, yearly_totals,
+)
+from ..core.sync import (
+    SYNC_FILENAME, Remote, SyncConfigError, SyncError, add_remote, add_remote_to_config, current_branch,
+    git_remote_url, load_remotes, push, select_remotes, set_remote_url,
 )
 from ..core.text_format import default_view_for, entry_lines
 from ..core.translations import (
@@ -145,15 +151,19 @@ def lint(
         raise typer.Exit(code=0)
 
     for issue in issues:
-        location = issue.category
-        if issue.row_id:
-            location += f"[{issue.row_id}]"
-        if issue.field:
-            location += f".{issue.field}"
-        typer.echo(f"{issue.severity.upper()}: {location}: {issue.message}")
+        typer.echo(_issue_line(issue))
 
     error_count = sum(1 for i in issues if i.severity == "error")
     raise typer.Exit(code=1 if error_count else 0)
+
+
+def _issue_line(issue) -> str:
+    location = issue.category
+    if issue.row_id:
+        location += f"[{issue.row_id}]"
+    if issue.field:
+        location += f".{issue.field}"
+    return f"{issue.severity.upper()}: {location}: {issue.message}"
 
 
 def _run_lint_fix(data_dir: Path, category: str | None) -> None:
@@ -332,6 +342,10 @@ def commit(
         typer.echo(f"Commit failed: {exc}")
         raise typer.Exit(code=1)
 
+    _echo_commit_result(result)
+
+
+def _echo_commit_result(result: CommitResult) -> None:
     if result.committed:
         typer.echo(f"Committed: {', '.join(result.files)}")
     else:
@@ -341,6 +355,144 @@ def commit(
             f"Skipped (not a parco-managed file — `git add` it yourself to track it): "
             f"{', '.join(result.skipped)}"
         )
+
+
+@app.command()
+def sync(
+    remote: str = typer.Option(None, "--remote", help="Push to this sync.yaml remote only"),
+    add_url: str = typer.Option(
+        None, "--add", metavar="URL", help="First add this git remote to sync.yaml (private: it will hold your data)",
+    ),
+    name: str = typer.Option(None, "--name", help="Name of the remote given to --add [default: origin]"),
+    non_interactive: bool = typer.Option(
+        False, "--non-interactive", help="Never ask anything (for cron): sync past lint errors and log them",
+    ),
+):
+    """Commit pending changes and push the data repo to every remote in sync.yaml."""
+    if name and add_url is None:
+        typer.echo("--name needs --add", err=True)
+        raise typer.Exit(code=2)
+    data_dir = _find_repo_or_exit()
+    try:
+        branch = current_branch(data_dir)
+        if add_url is not None:
+            new = Remote(name or "origin", _remote_location(add_url))
+            _add_remote_to_config_or_exit(data_dir, new)
+        remotes = load_remotes(data_dir)
+        if not remotes:
+            typer.echo(
+                f"No remotes configured in {SYNC_FILENAME}. Add a private git remote with:\n"
+                "  parco sync --add git@github.com:<you>/parcours-data.git",
+                err=True,
+            )
+            raise typer.Exit(code=2)
+        remotes = select_remotes(remotes, remote)
+    except (SyncConfigError, SyncError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=2)
+
+    _sync_lint_gate(data_dir, non_interactive)
+
+    try:
+        _echo_commit_result(commit_pending(data_dir))
+    except CommitFailed as exc:
+        typer.echo(f"Commit failed, nothing pushed: {exc}", err=True)
+        raise typer.Exit(code=1)
+
+    failed = False
+    for target in remotes:
+        try:
+            ready = _reconcile_remote(data_dir, target, non_interactive)
+        except SyncError as exc:
+            typer.echo(f"{target.name}: {exc}", err=True)
+            ready = False
+        if not ready:
+            failed = True
+            continue
+        result = push(data_dir, target.name, branch, unattended=non_interactive)
+        if result.ok:
+            typer.echo(f"{target.name}: {'already up to date' if result.up_to_date else f'pushed {branch}'}")
+            continue
+        failed = True
+        typer.echo(f"{target.name}: push failed\n{result.message}", err=True)
+        if result.rejected:
+            typer.echo(
+                f"{target.name} has commits this repo doesn't. Nothing was overwritten: run "
+                f"'git pull {target.name} {branch}' in {data_dir}, then sync again.",
+                err=True,
+            )
+    if failed:
+        raise typer.Exit(code=1)
+
+
+def _remote_location(url: str) -> str:
+    """git reads a relative path from the data repo, but on the command line
+    it's relative to the current directory."""
+    path = Path(url).expanduser()
+    return str(path.resolve()) if path.exists() else url
+
+
+def _add_remote_to_config_or_exit(data_dir: Path, remote: Remote) -> None:
+    try:
+        add_remote_to_config(data_dir, remote)
+    except SyncConfigError as exc:
+        typer.echo(str(exc), err=True)
+        if any(other.name == remote.name for other in load_remotes(data_dir)):
+            typer.echo("Pick another name with --name.", err=True)
+        raise typer.Exit(code=2)
+    typer.echo(f"Added {remote.name} ({remote.url}) to {SYNC_FILENAME}.")
+
+
+def _sync_lint_gate(data_dir: Path, non_interactive: bool) -> None:
+    """Stops on lint errors unless the user says to go on; unattended, goes
+    on but leaves a trace on stderr and in the log. Warnings don't gate."""
+    try:
+        errors = [issue for issue in run_lint(data_dir) if issue.severity == "error"]
+    except ConfigError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=2)
+    if not errors:
+        return
+
+    lines = [_issue_line(issue) for issue in errors]
+    typer.echo("\n".join(lines), err=True)
+    if not non_interactive:
+        if not typer.confirm(f"{len(errors)} lint error(s). Sync anyway?", default=False):
+            typer.echo("Aborted, nothing committed or pushed.")
+            raise typer.Exit(code=1)
+        return
+
+    log_path = _sync_log_path()
+    stamp = datetime.datetime.now().isoformat(timespec="seconds")
+    try:
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(log_path, "a", encoding="utf-8") as fh:
+            fh.writelines(f"{stamp} {data_dir} {line}\n" for line in lines)
+    except OSError as exc:
+        typer.echo(f"Couldn't write {log_path}: {exc}", err=True)
+    typer.echo(f"Syncing despite {len(errors)} lint error(s).", err=True)
+
+
+def _sync_log_path() -> Path:
+    return platformdirs.user_state_path("parco", appauthor=False) / "sync.log"
+
+
+def _reconcile_remote(data_dir: Path, remote: Remote, non_interactive: bool) -> bool:
+    """Makes git's remote match sync.yaml; False if it must be skipped."""
+    current = git_remote_url(data_dir, remote.name)
+    if current is None:
+        add_remote(data_dir, remote)
+        typer.echo(f"{remote.name}: added git remote {remote.url}")
+        return True
+    if current == remote.url:
+        return True
+
+    typer.echo(f"{remote.name}: git has {current}, but {SYNC_FILENAME} says {remote.url}", err=True)
+    if non_interactive or not typer.confirm("Change git's URL to the one in sync.yaml?", default=False):
+        typer.echo(f"{remote.name}: skipped", err=True)
+        return False
+    set_remote_url(data_dir, remote)
+    return True
 
 
 def _print_csv(columns: list[str], rows: list[dict]) -> None:
@@ -1629,6 +1781,12 @@ def init(
         "([Enter] to skip and use the default)",
         default="", show_default=False,
     )
+    remote_url = typer.prompt(
+        "Git remote to back up to with `parco sync`, e.g. git@github.com:<you>/parcours-data.git — "
+        "it must be private ([Enter] to skip)",
+        default="", show_default=False,
+    ).strip()
+    remote_url = _remote_location(remote_url) if remote_url else ""
 
     typer.echo("\nReview:")
     typer.echo(f"  Name: {first_name} {last_name}")
@@ -1643,6 +1801,7 @@ def init(
     typer.echo(f"  Homepage: {homepage or '(skip)'}")
     typer.echo(f"  Currency: {currency}")
     typer.echo(f"  Citation export: {citation_export_path or '(default: reference/library.json)'}")
+    typer.echo(f"  Git remote: {remote_url or '(skip)'}")
 
     if not typer.confirm("Scaffold this repo?"):
         typer.echo("Aborted, nothing written.")
@@ -1660,6 +1819,7 @@ def init(
         phone=phone,
         homepage=homepage,
         citation_export_path=citation_export_path,
+        remote_url=remote_url,
     )
 
     try:
@@ -1681,6 +1841,10 @@ def init(
     _offer_shell_completion()
     typer.echo("Next: `parco add <category>` to start entering data, "
                "`parco build --profile <name>` once you have some.")
+    if remote_url:
+        typer.echo("Then `parco sync` to back it up (create the empty private repository first).")
+    else:
+        typer.echo("To back it up, `parco sync --add <url>` with a private git remote.")
 
 
 def _offer_shell_completion() -> None:

@@ -1,6 +1,7 @@
 from typer.testing import CliRunner
 
 from parcours.cli.main import app
+from parcours.core.sync import Remote, load_remotes
 
 runner = CliRunner()
 
@@ -17,11 +18,11 @@ def test_init_scaffolds_a_repo_for_a_single_language(tmp_path, monkeypatch):
     target = tmp_path / "my-cv"
 
     # first, last, variant(default), language choice(1=en), title_en,
-    # email, phone(skip), homepage(skip), currency, citation export(skip), confirm
+    # email, phone(skip), homepage(skip), currency, citation export(skip), git remote(skip), confirm
     result = runner.invoke(
         app,
         ["init", str(target)],
-        input="Jane\nDoe\n\n1\nAssociate Professor\njane@example.edu\n\n\nCAD\n\ny\n",
+        input="Jane\nDoe\n\n1\nAssociate Professor\njane@example.edu\n\n\nCAD\n\n\ny\n",
     )
 
     assert result.exit_code == 0, result.stdout
@@ -35,11 +36,11 @@ def test_init_scaffolds_a_bilingual_repo(tmp_path, monkeypatch):
     target = tmp_path / "my-cv"
 
     # first, last, variant(default), language choice(3=both),
-    # title_en, title_fr, email, phone(skip), homepage(skip), currency, citation export(skip), confirm
+    # title_en, title_fr, email, phone(skip), homepage(skip), currency, citation export(skip), git remote(skip), confirm
     result = runner.invoke(
         app,
         ["init", str(target)],
-        input="Jane\nDoe\n\n3\nAssociate Professor\nProfesseure agrégée\njane@example.edu\n\n\nCAD\n\ny\n",
+        input="Jane\nDoe\n\n3\nAssociate Professor\nProfesseure agrégée\njane@example.edu\n\n\nCAD\n\n\ny\n",
     )
 
     assert result.exit_code == 0, result.stdout
@@ -55,7 +56,7 @@ def test_init_aborts_when_confirm_declined(tmp_path, monkeypatch):
     result = runner.invoke(
         app,
         ["init", str(target)],
-        input="Jane\nDoe\n\n1\nAssociate Professor\njane@example.edu\n\n\nCAD\n\nn\n",
+        input="Jane\nDoe\n\n1\nAssociate Professor\njane@example.edu\n\n\nCAD\n\n\nn\n",
     )
 
     assert result.exit_code == 0
@@ -96,7 +97,7 @@ def test_init_phone_prompt_hints_international_format(tmp_path, monkeypatch):
     result = runner.invoke(
         app,
         ["init", str(target)],
-        input="Jane\nDoe\n\n1\nAssociate Professor\njane@example.edu\n\n\nCAD\n\ny\n",
+        input="Jane\nDoe\n\n1\nAssociate Professor\njane@example.edu\n\n\nCAD\n\n\ny\n",
     )
 
     assert result.exit_code == 0, result.stdout
@@ -111,7 +112,7 @@ def test_init_writes_a_provided_citation_export_path(tmp_path, monkeypatch):
     result = runner.invoke(
         app,
         ["init", str(target)],
-        input="Jane\nDoe\n\n1\nAssociate Professor\njane@example.edu\n\n\nCAD\n/home/jane/Zotero/library.json\ny\n",
+        input="Jane\nDoe\n\n1\nAssociate Professor\njane@example.edu\n\n\nCAD\n/home/jane/Zotero/library.json\n\ny\n",
     )
 
     assert result.exit_code == 0, result.stdout
@@ -128,11 +129,11 @@ def test_init_rejects_variant_name_with_path_separator(tmp_path, monkeypatch):
 
     # first, last, variant(rejected: contains '/'), variant(retry, valid),
     # language choice(1=en), title_en, email, phone(skip), homepage(skip),
-    # currency, citation export(skip), confirm
+    # currency, citation export(skip), git remote(skip), confirm
     result = runner.invoke(
         app,
         ["init", str(target)],
-        input="Jane\nDoe\n../../pwned\nacademic\n1\nAssociate Professor\njane@example.edu\n\n\nCAD\n\ny\n",
+        input="Jane\nDoe\n../../pwned\nacademic\n1\nAssociate Professor\njane@example.edu\n\n\nCAD\n\n\ny\n",
     )
 
     assert result.exit_code == 0, result.stdout
@@ -175,7 +176,7 @@ def test_init_defaults_to_the_current_directory(tmp_path, monkeypatch):
     result = runner.invoke(
         app,
         ["init"],
-        input="Jane\nDoe\n\n1\nAssociate Professor\njane@example.edu\n\n\nCAD\n\ny\n",
+        input="Jane\nDoe\n\n1\nAssociate Professor\njane@example.edu\n\n\nCAD\n\n\ny\n",
     )
 
     assert result.exit_code == 0, result.stdout
@@ -189,7 +190,7 @@ def test_init_orders_export_backed_sections_by_their_export_date(tmp_path, monke
     result = runner.invoke(
         app,
         ["init", str(target)],
-        input="Jane\nDoe\n\n1\nAssociate Professor\njane@example.edu\n\n\nCAD\n\ny\n",
+        input="Jane\nDoe\n\n1\nAssociate Professor\njane@example.edu\n\n\nCAD\n\n\ny\n",
     )
 
     assert result.exit_code == 0, result.stdout
@@ -197,7 +198,7 @@ def test_init_orders_export_backed_sections_by_their_export_date(tmp_path, monke
     assert "- id: press\n  source: press\n  order_by: zotero_date desc" in profile_text
 
 
-_INIT_INPUT = "Jane\nDoe\n\n1\nAssociate Professor\njane@example.edu\n\n\nCAD\n\ny\n"
+_INIT_INPUT = "Jane\nDoe\n\n1\nAssociate Professor\njane@example.edu\n\n\nCAD\n\n\ny\n"
 
 
 def test_init_offers_shell_completion_and_installs_it_on_yes(tmp_path, monkeypatch):
@@ -265,3 +266,30 @@ def test_init_reports_a_failed_completion_install_without_failing(tmp_path, monk
     assert result.exit_code == 0, result.stdout
     assert "permission denied" in result.stdout
     assert "parco --install-completion" in result.stdout
+
+
+def test_init_writes_the_git_remote_to_sync_yaml(tmp_path, monkeypatch):
+    _git_env(monkeypatch)
+    target = tmp_path / "my-cv"
+    url = "git@github.com:jane/parcours-data.git"
+
+    result = runner.invoke(
+        app, ["init", str(target)],
+        input=f"Jane\nDoe\n\n1\nAssociate Professor\njane@example.edu\n\n\nCAD\n\n{url}\ny\n",
+    )
+
+    assert result.exit_code == 0, result.stdout
+    assert load_remotes(target) == [Remote("origin", url)]
+    assert "parco sync" in result.stdout
+
+
+def test_init_without_a_remote_writes_an_empty_sync_yaml(tmp_path, monkeypatch):
+    _git_env(monkeypatch)
+    target = tmp_path / "my-cv"
+
+    result = runner.invoke(app, ["init", str(target)], input=_INIT_INPUT)
+
+    assert result.exit_code == 0, result.stdout
+    assert (target / "sync.yaml").is_file()
+    assert load_remotes(target) == []
+    assert "parco sync --add" in result.stdout

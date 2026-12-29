@@ -2369,7 +2369,7 @@ parcours/
     views.py          # views.yaml loading (planned, build)
     build.py          # profile → RenderCV YAML → rendered output (planned)
     cite.py           # citeproc wrapper (planned)
-    sync.py           # git operations, remote reconciliation (planned)
+    sync.py           # git operations, remote reconciliation
   cli/
     main.py       # Typer app — thin, owns all prompts/printing (implemented)
     wizard.py     # field-collection loop, search/pick, confirm+dedup (implemented)
@@ -2471,6 +2471,8 @@ for:
   re-dump, which would silently drop those files' hand-written
   comments — so it works regardless of whether the path is inside or
   outside the data repo, absolute or relative.
+- a private git remote to back up to (optional), written to `sync.yaml`
+  as `origin`. `init` never pushes; it points to `parco sync`.
 
 **What gets written**, all folded into one `git init` + one commit
 ("Initialized parco data repo"):
@@ -3097,22 +3099,35 @@ added without its label.
 
 ### Sync / remotes
 ```
-parco remote add [--name <n> --url <u>]     # wizard if no flags; writes sync.yaml AND runs `git remote add`
-parco remote list                            # shows configured remotes + sync status
-parco remote remove <name>                   # removes from sync.yaml; separately asks before removing from git
-
 parco sync                     # commit pending changes, push to every remote in sync.yaml
 parco sync --remote <name>     # push to just one
+parco sync --add <url> [--name <name>]   # add a remote (default name: origin) to sync.yaml, then sync
 parco sync --non-interactive   # never wait for input; proceeds automatically past lint warnings if needed
 ```
+- Remotes live in `sync.yaml`, written by `parco init` (which asks for an
+  optional one) or `parco sync --add`, and editable by hand. `--add`
+  keeps the file's comments and refuses a name already used. There are
+  no `parco remote` commands; removing a remote is a hand edit:
+  ```yaml
+  remotes:
+    - {name: origin, url: git@github.com:<you>/parcours-data.git}
+    - {name: drive,  url: /media/<drive>/parcours-data.git}
+  ```
+  Unknown keys are ignored, leaving room for later options.
+- **Push only.** Pulling and merging are out of scope for now. A push is
+  never forced: if a remote has commits this repo doesn't, that remote is
+  reported and the others are still pushed. The exit code is non-zero if
+  any remote failed or was skipped.
 - `sync.yaml` is declarative; `parco sync` reconciles git's actual remotes
   to match it: **missing remote → add automatically** (no prompt);
-  **mismatched URL → warn and confirm**; **extra remote not in config →
+  **mismatched URL → warn and confirm** (`--non-interactive`: skip that
+  remote); **extra remote not in config →
   leave alone**. Additive, never silently destructive.
 - "Commit pending changes" reuses the same stage-and-commit mechanism as
   `parco commit` (see Commit) — so a pending `parco import` review is
   swept up by `sync` too, not just by running `parco commit` by hand.
-- **`parco sync` is gated by `parco lint`:** if lint fails, show the problems
+- **`parco sync` is gated by `parco lint`:** if lint reports errors (warnings
+  don't count), show the problems
   and prompt "Sync anyway? [y/N]" — interactive by default, since lint
   failures should be rare enough that this is a meaningful checkpoint,
   not routine friction.
@@ -3198,8 +3213,8 @@ three bundled CSL styles, Markdown-style italic/bold output, and only
 categories whose handler actually resolves a citekey today
 (`publications`/`review`/`catalog`/`press`; the shared `Citable`
 capability is declared but unimplemented) — `artworks`' `person_list`-based citation (see Category
-schemas: `artworks`) is a separate, clean, deliberate follow-up. What
-remains to design is `sync` — see CLI.
+schemas: `artworks`) is a separate, clean, deliberate follow-up. `sync` is
+implemented too (push only) — see CLI's "Sync / remotes".
 
 `import`'s design (and a small commit-mechanics change it needed) is
 now complete too — see CLI's "Auto-commit", "Commit", and "Import":

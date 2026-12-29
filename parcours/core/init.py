@@ -15,6 +15,7 @@ import yaml
 
 from .data import category_csv_path
 from .schema import CategorySchema, load_all_schemas, load_category_schema
+from .sync import STARTER_SYNC_YAML, SYNC_FILENAME, Remote, add_remote_to_config
 from .translations import translations_csv_path
 from .views import load_views
 
@@ -104,6 +105,7 @@ class InitAnswers:
     phone: str = ""
     homepage: str = ""
     citation_export_path: str = ""
+    remote_url: str = ""
 
 
 def _starter_config_dir() -> Path:
@@ -289,4 +291,7 @@ def scaffold_repo(path: Path, answers: InitAnswers) -> None:
     _write_identity_yaml(path, answers)
     _write_profiles(path, answers)
     _write_gitignore(path)
+    (path / SYNC_FILENAME).write_text(STARTER_SYNC_YAML, encoding="utf-8")
+    if answers.remote_url:
+        add_remote_to_config(path, Remote("origin", answers.remote_url))
     _git_init_and_commit(path)
