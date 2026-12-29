@@ -1266,7 +1266,7 @@ def test_plan_import_warns_once_when_citation_export_file_is_missing():
         report = plan_import(data_dir, xml_path)
 
         assert len(report.warnings) == 1
-        assert "reference/library.json" in report.warnings[0]
+        assert str(data_dir / "reference" / "library.json") in report.warnings[0]
 
 
 def test_write_import_generates_distinct_ids_for_multiple_new_rows_same_category():

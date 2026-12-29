@@ -52,7 +52,7 @@ def test_setup_warnings_flags_a_missing_export_file(tmp_path):
     warnings = handler.setup_warnings()
 
     assert len(warnings) == 1
-    assert "reference/library.json" in warnings[0]
+    assert str(tmp_path / "reference" / "library.json") in warnings[0]
     assert "publications" in warnings[0]
 
 

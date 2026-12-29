@@ -1,3 +1,4 @@
+import re
 import subprocess
 
 import pytest
@@ -215,7 +216,7 @@ def test_scaffold_repo_refuses_a_target_inside_the_source_checkout(tmp_path, mon
 
     target = fake_source_root / "my-cv"
 
-    with pytest.raises(ScaffoldInsideSourceRepo, match=str(fake_source_root)):
+    with pytest.raises(ScaffoldInsideSourceRepo, match=re.escape(str(fake_source_root))):
         scaffold_repo(target, _answers())
 
     assert not (target / "parco.yaml").exists()
