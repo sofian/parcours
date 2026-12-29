@@ -23,7 +23,7 @@ fields:
   - {name: amount}
   - {name: currency}
   - {name: co_investigators}
-""")
+""", encoding="utf-8")
     (tmp_path / "categories" / "publications.yaml").write_text("""
 name: publications
 handler: publications
@@ -32,12 +32,12 @@ options:
 fields:
   - {name: id, generated: true}
   - {name: citekey, required: true}
-""")
+""", encoding="utf-8")
     (tmp_path / "entries").mkdir()
     (tmp_path / "entries" / "translations.csv").write_text(
         "id,category,en,fr\n"
         "grants,section,Grants,Subventions\n"
-        "publications,section,Publications,Publications\n"
+        "publications,section,Publications,Publications\n", encoding="utf-8"
     )
     (tmp_path / "identity.yaml").write_text("""
 name:
@@ -48,7 +48,7 @@ variants:
     email: jane@example.edu
     title_en: "Associate Professor"
     title_fr: "Professeure agrégée"
-""")
+""", encoding="utf-8")
     return tmp_path
 
 
@@ -79,8 +79,8 @@ def _publications_view():
 
 def test_build_resolves_identity_into_cv_block(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
-    (repo / "vocab.yaml").write_text("{}\n")
-    (repo / "views.yaml").write_text("")
+    (repo / "vocab.yaml").write_text("{}\n", encoding="utf-8")
+    (repo / "views.yaml").write_text("", encoding="utf-8")
     profile = Profile(meta={"language": "en", "identity_variant": "academic", "theme": "sb2nov"}, sections=[])
     monkeypatch.setattr("parcours.core.build.load_views", lambda path: {})
 
@@ -96,7 +96,7 @@ def test_build_resolves_a_section_title_from_translations(tmp_path, monkeypatch)
     repo = _setup_data_repo(tmp_path)
     (repo / "entries" / "grants.csv").write_text(
         "id,title_en,title_fr,funder,role,start_date,end_date,amount,currency,co_investigators\n"
-        "g1,Big Grant,Grande subvention,FRQSC,PI,2020-01,2022-01,50000,CAD,\n"
+        "g1,Big Grant,Grande subvention,FRQSC,PI,2020-01,2022-01,50000,CAD,\n", encoding="utf-8"
     )
     profile = Profile(
         meta={"language": "en", "identity_variant": "academic", "theme": "sb2nov"},
@@ -114,7 +114,7 @@ def test_build_omits_a_section_entirely_when_its_category_has_no_rows(tmp_path, 
     repo = _setup_data_repo(tmp_path)
     (repo / "entries" / "grants.csv").write_text(
         "id,title_en,title_fr,funder,role,start_date,end_date,amount,currency,co_investigators\n"
-        "g1,Big Grant,Grande subvention,FRQSC,PI,2020-01,2022-01,50000,CAD,\n"
+        "g1,Big Grant,Grande subvention,FRQSC,PI,2020-01,2022-01,50000,CAD,\n", encoding="utf-8"
     )
     # publications.csv is never written — a freshly-scaffolded, no-data category.
     profile = Profile(
@@ -140,7 +140,7 @@ def test_build_maps_grant_rows_into_normal_entries(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
     (repo / "entries" / "grants.csv").write_text(
         "id,title_en,title_fr,funder,role,start_date,end_date,amount,currency,co_investigators\n"
-        "g1,Big Grant,Grande subvention,FRQSC,PI,2020-01,2022-01,50000,CAD,\n"
+        "g1,Big Grant,Grande subvention,FRQSC,PI,2020-01,2022-01,50000,CAD,\n", encoding="utf-8"
     )
     profile = Profile(
         meta={"language": "en", "identity_variant": "academic", "theme": "sb2nov"},
@@ -163,7 +163,7 @@ def test_build_respects_section_filter_order_by_and_limit(tmp_path, monkeypatch)
     (repo / "entries" / "grants.csv").write_text(
         "id,title_en,title_fr,funder,role,start_date,end_date,amount,currency,co_investigators\n"
         "g1,First,Premier,FRQSC,PI,2020-01,2021-01,,,\n"
-        "g2,Second,Deuxieme,SSHRC,co-PI,2019-01,2020-06,,,\n"
+        "g2,Second,Deuxieme,SSHRC,co-PI,2019-01,2020-06,,,\n", encoding="utf-8"
     )
     profile = Profile(
         meta={"language": "en", "identity_variant": "academic", "theme": "sb2nov"},
@@ -188,8 +188,8 @@ def test_build_merges_zotero_fields_for_publications_backed_handler(tmp_path, mo
             "author": [{"given": "Jane", "family": "Doe"}],
             "issued": {"date-parts": [[2024, 3]]},
         }
-    ]))
-    (repo / "entries" / "publications.csv").write_text("id,citekey\np1,doe2024widgets\n")
+    ]), encoding="utf-8")
+    (repo / "entries" / "publications.csv").write_text("id,citekey\np1,doe2024widgets\n", encoding="utf-8")
     profile = Profile(
         meta={"language": "en", "identity_variant": "academic", "theme": "sb2nov"},
         sections=[{"id": "publications", "source": "publications"}],
@@ -216,8 +216,8 @@ def test_build_handles_string_typed_csl_date_parts(tmp_path, monkeypatch):
         {"id": "a2018", "title": "A", "issued": {"date-parts": [["2018", "1", 8]]}},
         {"id": "b2019", "title": "B", "issued": {"date-parts": [["2019"]]}},
         {"id": "c2020", "title": "C", "issued": {"date-parts": [["spring 2020"]]}},
-    ]))
-    (repo / "entries" / "publications.csv").write_text("id,citekey\np1,a2018\np2,b2019\np3,c2020\n")
+    ]), encoding="utf-8")
+    (repo / "entries" / "publications.csv").write_text("id,citekey\np1,a2018\np2,b2019\np3,c2020\n", encoding="utf-8")
     profile = Profile(
         meta={"language": "en", "identity_variant": "academic", "theme": "sb2nov"},
         sections=[{"id": "publications", "source": "publications"}],
@@ -240,8 +240,8 @@ def test_build_uses_literal_names_and_falls_back_to_editors(tmp_path, monkeypatc
          "issued": {"date-parts": [[2007]]}},
         {"id": "ed2024", "title": "Edited Catalog", "editor": [{"given": "Pat", "family": "Editor"}],
          "issued": {"date-parts": [[2024]]}},
-    ]))
-    (repo / "entries" / "publications.csv").write_text("id,citekey\np1,org2007\np2,ed2024\n")
+    ]), encoding="utf-8")
+    (repo / "entries" / "publications.csv").write_text("id,citekey\np1,org2007\np2,ed2024\n", encoding="utf-8")
     profile = Profile(
         meta={"language": "en", "identity_variant": "academic", "theme": "sb2nov"},
         sections=[{"id": "publications", "source": "publications"}],
@@ -279,12 +279,12 @@ fields:
   - {name: weight, type: int}
   - {name: citekey, required: true}
   - {name: program}
-""")
+""", encoding="utf-8")
     with open(repo / "entries" / "translations.csv", "a", encoding="utf-8") as fh:
         fh.write("press,section,Press,Revue de presse\n")
     (repo / "reference").mkdir()
-    (repo / "reference" / "library.json").write_text(json.dumps(records))
-    (repo / "entries" / "press.csv").write_text(csv_text)
+    (repo / "reference" / "library.json").write_text(json.dumps(records), encoding="utf-8")
+    (repo / "entries" / "press.csv").write_text(csv_text, encoding="utf-8")
 
 
 def _press_entries(repo, monkeypatch, section_options):
@@ -377,8 +377,8 @@ def test_build_orders_weight_numerically_ahead_of_the_export_date(tmp_path, monk
 def test_build_leaves_zotero_fields_absent_for_an_unresolved_citekey(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
     (repo / "reference").mkdir()
-    (repo / "reference" / "library.json").write_text(json.dumps([]))
-    (repo / "entries" / "publications.csv").write_text("id,citekey\np1,nonexistent-key\n")
+    (repo / "reference" / "library.json").write_text(json.dumps([]), encoding="utf-8")
+    (repo / "entries" / "publications.csv").write_text("id,citekey\np1,nonexistent-key\n", encoding="utf-8")
     profile = Profile(
         meta={"language": "en", "identity_variant": "academic", "theme": "sb2nov"},
         sections=[{"id": "publications", "source": "publications"}],
@@ -402,12 +402,12 @@ from parcours.core.build import BuildError, run_build
 
 def test_run_build_refuses_when_a_referenced_category_has_a_lint_error(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
-    (repo / "vocab.yaml").write_text("{}\n")
-    (repo / "views.yaml").write_text("")
+    (repo / "vocab.yaml").write_text("{}\n", encoding="utf-8")
+    (repo / "views.yaml").write_text("", encoding="utf-8")
     # A grant missing its required `funder` — a real lint error.
     (repo / "entries" / "grants.csv").write_text(
         "id,title_en,title_fr,funder,role,start_date,end_date,amount,currency,co_investigators\n"
-        "g1,Big Grant,Grande subvention,,PI,2020-01,2022-01,,,\n"
+        "g1,Big Grant,Grande subvention,,PI,2020-01,2022-01,,,\n", encoding="utf-8"
     )
     profile = Profile(
         meta={"language": "en", "identity_variant": "academic", "theme": "sb2nov"},
@@ -421,11 +421,11 @@ def test_run_build_refuses_when_a_referenced_category_has_a_lint_error(tmp_path,
 
 def test_run_build_force_skips_the_lint_gate(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
-    (repo / "vocab.yaml").write_text("{}\n")
-    (repo / "views.yaml").write_text("")
+    (repo / "vocab.yaml").write_text("{}\n", encoding="utf-8")
+    (repo / "views.yaml").write_text("", encoding="utf-8")
     (repo / "entries" / "grants.csv").write_text(
         "id,title_en,title_fr,funder,role,start_date,end_date,amount,currency,co_investigators\n"
-        "g1,Big Grant,Grande subvention,,PI,2020-01,2022-01,,,\n"
+        "g1,Big Grant,Grande subvention,,PI,2020-01,2022-01,,,\n", encoding="utf-8"
     )
     profile = Profile(
         meta={"language": "en", "identity_variant": "academic", "theme": "sb2nov", "output": "cv-test"},
@@ -442,8 +442,8 @@ def test_run_build_force_skips_the_lint_gate(tmp_path, monkeypatch):
 
 def test_run_build_rejects_unsupported_format(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
-    (repo / "vocab.yaml").write_text("{}\n")
-    (repo / "views.yaml").write_text("")
+    (repo / "vocab.yaml").write_text("{}\n", encoding="utf-8")
+    (repo / "views.yaml").write_text("", encoding="utf-8")
     profile = Profile(
         meta={"language": "en", "identity_variant": "academic", "theme": "sb2nov", "output": "cv-test"},
         sections=[],
@@ -458,8 +458,8 @@ def test_run_build_wraps_a_rendercv_failure(tmp_path, monkeypatch):
     import subprocess
 
     repo = _setup_data_repo(tmp_path)
-    (repo / "vocab.yaml").write_text("{}\n")
-    (repo / "views.yaml").write_text("")
+    (repo / "vocab.yaml").write_text("{}\n", encoding="utf-8")
+    (repo / "views.yaml").write_text("", encoding="utf-8")
     profile = Profile(
         meta={"language": "en", "identity_variant": "academic", "theme": "sb2nov", "output": "cv-test"},
         sections=[],
@@ -480,8 +480,8 @@ def test_run_build_failure_message_includes_rendercv_stdout(tmp_path, monkeypatc
     import subprocess
 
     repo = _setup_data_repo(tmp_path)
-    (repo / "vocab.yaml").write_text("{}\n")
-    (repo / "views.yaml").write_text("")
+    (repo / "vocab.yaml").write_text("{}\n", encoding="utf-8")
+    (repo / "views.yaml").write_text("", encoding="utf-8")
     profile = Profile(
         meta={"language": "en", "identity_variant": "academic", "theme": "sb2nov", "output": "cv-test"},
         sections=[],
@@ -516,12 +516,12 @@ def _renamed_grants_view():
 
 def test_lint_gate_uses_the_views_underlying_category_not_the_view_name(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
-    (repo / "vocab.yaml").write_text("{}\n")
-    (repo / "views.yaml").write_text("")
+    (repo / "vocab.yaml").write_text("{}\n", encoding="utf-8")
+    (repo / "views.yaml").write_text("", encoding="utf-8")
     # A grant missing its required `funder` — a real lint error.
     (repo / "entries" / "grants.csv").write_text(
         "id,title_en,title_fr,funder,role,start_date,end_date,amount,currency,co_investigators\n"
-        "g1,Big Grant,Grande subvention,,PI,2020-01,2022-01,,,\n"
+        "g1,Big Grant,Grande subvention,,PI,2020-01,2022-01,,,\n", encoding="utf-8"
     )
     profile = Profile(
         meta={"language": "en", "identity_variant": "academic", "theme": "sb2nov"},
@@ -542,7 +542,7 @@ def test_build_rendercv_data_resolves_the_schema_via_the_views_source(tmp_path, 
     repo = _setup_data_repo(tmp_path)
     (repo / "entries" / "grants.csv").write_text(
         "id,title_en,title_fr,funder,role,start_date,end_date,amount,currency,co_investigators\n"
-        "g1,Big Grant,Grande subvention,FRQSC,PI,2020-01,2022-01,,,\n"
+        "g1,Big Grant,Grande subvention,FRQSC,PI,2020-01,2022-01,,,\n", encoding="utf-8"
     )
     profile = Profile(
         meta={"language": "en", "identity_variant": "academic", "theme": "sb2nov"},
@@ -571,13 +571,13 @@ fields:
   - {name: id, generated: true}
   - {name: title_en}
   - {name: location, glossary: location}
-""")
+""", encoding="utf-8")
     (repo / "entries" / "translations.csv").write_text(
         "id,category,en,fr\n"
         "exhibitions,section,Exhibitions,Expositions\n"
-        "montreal,location,\"Montreal, Canada\",\"Montréal, Canada\"\n"
+        "montreal,location,\"Montreal, Canada\",\"Montréal, Canada\"\n", encoding="utf-8"
     )
-    (repo / "entries" / "exhibitions.csv").write_text("id,title_en,location\ne1,A Show,montreal\n")
+    (repo / "entries" / "exhibitions.csv").write_text("id,title_en,location\ne1,A Show,montreal\n", encoding="utf-8")
     view = ViewSpec(
         name="exhibitions", source="exhibitions", entry_type="NormalEntry",
         fields={"name": "{title}", "location": "{location}"},
@@ -612,8 +612,8 @@ fields:
   - {name: id, generated: true}
   - {name: title_en}
   - {name: location, glossary: location}
-""")
-    (repo / "entries" / "exhibitions.csv").write_text("id,title_en,location\ne1,A Show,Reykjavik Iceland\n")
+""", encoding="utf-8")
+    (repo / "entries" / "exhibitions.csv").write_text("id,title_en,location\ne1,A Show,Reykjavik Iceland\n", encoding="utf-8")
     view = ViewSpec(
         name="exhibitions", source="exhibitions", entry_type="NormalEntry",
         fields={"name": "{title}", "location": "{location}"},
@@ -636,7 +636,7 @@ def test_build_emits_a_locale_block_matching_the_profile_language(tmp_path, monk
     """RenderCV localizes month names from `locale.language`, which takes a
     spelled-out locale name ("english"/"french"), not an ISO code."""
     repo = _setup_data_repo(tmp_path)
-    (repo / "views.yaml").write_text("")
+    (repo / "views.yaml").write_text("", encoding="utf-8")
     monkeypatch.setattr("parcours.core.build.load_views", lambda path: {})
 
     profile_en = Profile(
@@ -654,7 +654,7 @@ def _grants_csv(repo, *rows):
     header = "id,title_en,title_fr,funder,role,start_date,end_date,amount,currency,co_investigators\n"
     (repo / "entries" / "grants.csv").write_text(header + "".join(
         f"{row_id},{title},,FRQSC,PI,{start},{end},,,\n" for row_id, title, start, end in rows
-    ))
+    ), encoding="utf-8")
 
 
 def _grants_entries(tmp_path, monkeypatch, rows, **meta):
@@ -670,7 +670,7 @@ def _grants_entries(tmp_path, monkeypatch, rows, **meta):
 
 def test_profile_design_options_reach_rendercv(tmp_path):
     repo = _setup_data_repo(tmp_path)
-    (repo / "views.yaml").write_text("")
+    (repo / "views.yaml").write_text("", encoding="utf-8")
     profile = Profile(
         meta={
             "language": "en", "identity_variant": "academic", "theme": "moderncv",
@@ -735,8 +735,8 @@ def _cited_repo(tmp_path, monkeypatch):
          "author": [{"given": "Jane", "family": "Doe"}], "issued": {"date-parts": [[2024]]}},
         {"id": "roe2023", "type": "article-journal", "title": "On Gadgets",
          "author": [{"given": "Sam", "family": "Roe"}], "issued": {"date-parts": [[2023]]}},
-    ]))
-    (repo / "entries" / "publications.csv").write_text("id,citekey\np1,roe2023\np2,doe2024\n")
+    ]), encoding="utf-8")
+    (repo / "entries" / "publications.csv").write_text("id,citekey\np1,roe2023\np2,doe2024\n", encoding="utf-8")
     (repo / "cv.csl").write_text((Path(__file__).parent.parent.parent / "parcours" / "starter_config" / "csl_styles" / "apa.csl").read_text(encoding="utf-8"), encoding="utf-8")
     view = ViewSpec(name="publications", source="publications", entry_type="NormalEntry", fields={"name": "{zotero_citation}"})
     profile = Profile(
@@ -768,12 +768,12 @@ fields:
   - {name: name_en}
   - {name: name_fr}
   - {name: level}
-""")
+""", encoding="utf-8")
     (repo / "entries" / "translations.csv").write_text(
-        "id,category,en,fr\nskills,section,Skills,Compétences\nprogramming,skill_category,programming,programmation\n"
+        "id,category,en,fr\nskills,section,Skills,Compétences\nprogramming,skill_category,programming,programmation\n", encoding="utf-8"
     )
     (repo / "entries" / "skills.csv").write_text(
-        "id,category,name_en,name_fr,level\ns1,programming,Python,,\ns2,spoken,English,,fluent\ns3,programming,C++,,\n"
+        "id,category,name_en,name_fr,level\ns1,programming,Python,,\ns2,spoken,English,,fluent\ns3,programming,C++,,\n", encoding="utf-8"
     )
     view = ViewSpec(
         name="skills", source="skills", entry_type="OneLineEntry", group_by="category",
@@ -795,10 +795,10 @@ fields:
 
 def test_run_build_copies_a_custom_theme_next_to_the_input(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
-    (repo / "vocab.yaml").write_text("{}\n")
-    (repo / "views.yaml").write_text("")
+    (repo / "vocab.yaml").write_text("{}\n", encoding="utf-8")
+    (repo / "views.yaml").write_text("", encoding="utf-8")
     (repo / "themes" / "mytheme").mkdir(parents=True)
-    (repo / "themes" / "mytheme" / "Header.j2.typ").write_text("header")
+    (repo / "themes" / "mytheme" / "Header.j2.typ").write_text("header", encoding="utf-8")
     profile = Profile(
         meta={"language": "en", "identity_variant": "academic", "theme": "mytheme", "output": "cv-test"},
         sections=[],
@@ -806,7 +806,7 @@ def test_run_build_copies_a_custom_theme_next_to_the_input(tmp_path, monkeypatch
     seen = {}
 
     def _fake_run(command, **kwargs):
-        seen["copied"] = (Path(command[2]).parent / "mytheme" / "Header.j2.typ").read_text()
+        seen["copied"] = (Path(command[2]).parent / "mytheme" / "Header.j2.typ").read_text(encoding="utf-8")
 
     monkeypatch.setattr("parcours.core.build.subprocess.run", _fake_run)
 
@@ -825,8 +825,8 @@ fields:
   - {name: id, generated: true}
   - {name: amount, type: number}
   - {name: co_investigators, type: person_list}
-""")
-    (repo / "entries" / "grants.csv").write_text("id,amount,co_investigators\ng1,1234567,\"Doe, Jane; Roe, Sam; MC Example\"\ng2,,\n")
+""", encoding="utf-8")
+    (repo / "entries" / "grants.csv").write_text("id,amount,co_investigators\ng1,1234567,\"Doe, Jane; Roe, Sam; MC Example\"\ng2,,\n", encoding="utf-8")
     view = ViewSpec(
         name="grants", source="grants", entry_type="NormalEntry",
         fields={"name": "x[[ {amount_display}]][[ with {co_investigators_display}]]"},
@@ -850,13 +850,13 @@ def test_number_display_uses_the_french_thousands_separator():
 
 def test_identity_extra_reaches_a_custom_themes_design(tmp_path):
     repo = _setup_data_repo(tmp_path)
-    (repo / "views.yaml").write_text("")
+    (repo / "views.yaml").write_text("", encoding="utf-8")
     (repo / "identity.yaml").write_text("""
 name: {first: Jane, last: Doe}
 variants:
   academic:
     extra: {aka: J. Doe}
-""")
+""", encoding="utf-8")
     profile = Profile(meta={"language": "en", "identity_variant": "academic", "theme": "mytheme"}, sections=[])
     data = build_rendercv_data(repo, profile)
     assert data["design"]["extra"] == {"aka": "J. Doe"}
@@ -865,7 +865,7 @@ variants:
 
 def test_no_identity_extra_leaves_a_built_in_themes_design_clean(tmp_path):
     repo = _setup_data_repo(tmp_path)
-    (repo / "views.yaml").write_text("")
+    (repo / "views.yaml").write_text("", encoding="utf-8")
     profile = Profile(meta={"language": "en", "identity_variant": "academic", "theme": "sb2nov"}, sections=[])
     assert "extra" not in build_rendercv_data(repo, profile)["design"]
 
@@ -874,7 +874,7 @@ def test_views_can_use_translated_labels(tmp_path, monkeypatch):
     from parcours.core.views import ViewSpec
     repo = _setup_data_repo(tmp_path)
     (repo / "entries" / "translations.csv").write_text(
-        "id,category,en,fr\ngrants,section,Grants,Subventions\nrole,label,Role:,Rôle :\n"
+        "id,category,en,fr\ngrants,section,Grants,Subventions\nrole,label,Role:,Rôle :\n", encoding="utf-8"
     )
     _grants_csv(repo, ("g1", "A", "2020-01", "2021-01"))
     view = ViewSpec(name="grants", source="grants", entry_type="NormalEntry", fields={"name": "{label_role} {role}"})
@@ -916,14 +916,14 @@ fields:
   - {{name: degree_type, glossary: degree_type}}
   - {{name: start_date, type: date}}
   - {{name: end_date, type: date, required: {str(end_required).lower()}}}
-""")
+""", encoding="utf-8")
     (repo / "entries" / "translations.csv").write_text(
         "id,category,en,fr\nstudents,section,Students,Étudiants\n"
-        "masters,degree_type,Master's,Maîtrise\ngrad,subsection,Graduate,Cycles supérieurs\n"
+        "masters,degree_type,Master's,Maîtrise\ngrad,subsection,Graduate,Cycles supérieurs\n", encoding="utf-8"
     )
     (repo / "entries" / "students.csv").write_text(
         "id,student_name,degree_type,start_date,end_date\n"
-        "s1,Ann,masters,2021,2022\ns2,Bob,doctorate,2021,2022\ns3,Cid,masters,2020,2021\ns4,Dee,honours,2021,\n"
+        "s1,Ann,masters,2021,2022\ns2,Bob,doctorate,2021,2022\ns3,Cid,masters,2020,2021\ns4,Dee,honours,2021,\n", encoding="utf-8"
     )
     view = ViewSpec(
         name="students", source="students", entry_type="NormalEntry",
@@ -993,9 +993,9 @@ fields:
   - {name: id, generated: true}
   - {name: description_en, sentence: true}
   - {name: description_fr, sentence: true}
-""")
+""", encoding="utf-8")
     (repo / "entries" / "grants.csv").write_text(
-        "id,description_en,description_fr\na,No period ,Sans point\nb,Has one.,\nc,Really?,\nd,,\n"
+        "id,description_en,description_fr\na,No period ,Sans point\nb,Has one.,\nc,Really?,\nd,,\n", encoding="utf-8"
     )
     view = ViewSpec(name="grants", source="grants", entry_type="NormalEntry", fields={"name": "x", "summary": "{description}"})
     profile = Profile(
@@ -1014,8 +1014,8 @@ def test_subsections_can_group_on_the_citation_type(tmp_path, monkeypatch):
     (repo / "reference" / "library.json").write_text(json.dumps([
         {"id": "a", "type": "book", "title": "A Book", "issued": {"date-parts": [[2024]]}},
         {"id": "b", "type": "chapter", "title": "A Chapter", "issued": {"date-parts": [[2023]]}},
-    ]))
-    (repo / "entries" / "publications.csv").write_text("id,citekey\np1,b\np2,a\n")
+    ]), encoding="utf-8")
+    (repo / "entries" / "publications.csv").write_text("id,citekey\np1,b\np2,a\n", encoding="utf-8")
     view = ViewSpec(name="publications", source="publications", entry_type="NormalEntry", fields={"name": "{zotero_title}"})
     profile = Profile(
         meta={"language": "en", "identity_variant": "academic", "theme": "sb2nov"},
@@ -1041,13 +1041,13 @@ fields:
   - {name: id, generated: true}
   - {name: venue}
   - {name: format, default: exhibition}
-""")
+""", encoding="utf-8")
     (repo / "entries" / "translations.csv").write_text(
         "id,category,en,fr\nexhibitions,section,Exhibitions,Expositions\n"
-        "showcases,section,Showcases,Présentations\nperformances,section,Performances,Performances\n"
+        "showcases,section,Showcases,Présentations\nperformances,section,Performances,Performances\n", encoding="utf-8"
     )
     (repo / "entries" / "exhibitions.csv").write_text(
-        "id,venue,format\na,Gallery,\nb,Museum,exhibition\nc,Theatre,performance\n"
+        "id,venue,format\na,Gallery,\nb,Museum,exhibition\nc,Theatre,performance\n", encoding="utf-8"
     )
     def view(name, fmt):
         return ViewSpec(name=name, source="exhibitions", entry_type="NormalEntry",
@@ -1100,9 +1100,9 @@ handler: generic
 fields:
   - {name: id, generated: true}
   - {name: venue}
-""")
-    (repo / "entries" / "curatorship.csv").write_text("id,venue\nk,Biennale\n")
-    with open(repo / "entries" / "translations.csv", "a") as fh:
+""", encoding="utf-8")
+    (repo / "entries" / "curatorship.csv").write_text("id,venue\nk,Biennale\n", encoding="utf-8")
+    with open(repo / "entries" / "translations.csv", "a", encoding="utf-8") as fh:
         fh.write("curatorship,section,Curatorship,Commissariat\n")
     views = {name: ViewSpec(name=name, source=name, entry_type="NormalEntry", fields={"name": "{venue}"})
              for name in ("exhibitions", "curatorship")}
@@ -1142,7 +1142,7 @@ def test_a_range_that_starts_and_ends_on_the_same_day_shows_as_one_date(tmp_path
 def test_build_reports_a_schema_collision_as_a_build_error(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
     (repo / "categories" / "clash.yaml").write_text(
-        "name: clash\nfields:\n  - {name: id, generated: true}\n  - {name: title}\n  - {name: title_en}\n"
+        "name: clash\nfields:\n  - {name: id, generated: true}\n  - {name: title}\n  - {name: title_en}\n", encoding="utf-8"
     )
     profile = Profile(meta={"language": "en", "identity_variant": "academic", "theme": "sb2nov"}, sections=[])
     monkeypatch.setattr("parcours.core.build.load_views", lambda path: {})
@@ -1164,7 +1164,7 @@ def test_resolve_sections_lists_titles_and_entries_in_profile_order(tmp_path, mo
 
 def test_citation_entries_hold_only_the_citation_or_a_note(tmp_path, monkeypatch):
     repo, profile = _cited_repo(tmp_path, monkeypatch)
-    with open(repo / "entries" / "publications.csv", "a") as fh:
+    with open(repo / "entries" / "publications.csv", "a", encoding="utf-8") as fh:
         fh.write("p3,gone\n")
     [(title, entries)] = resolve_sections(repo, profile, citation_entries=True)
     assert [list(e) for e in entries] == [["citation"]] * 3

@@ -94,9 +94,9 @@ def test_generic_handler_validate_returns_no_extra_issues(tmp_path):
 
 def _money_handler(tmp_path, rates="month,from,to,rate\n2020-01,EUR,USD,1.1\n2020-01,EUR,CAD,1.45\n"):
     from parcours.core.schema import FieldSpec
-    (tmp_path / "parco.yaml").write_text("currency: {default: CAD, report: CAD}\n")
+    (tmp_path / "parco.yaml").write_text("currency: {default: CAD, report: CAD}\n", encoding="utf-8")
     (tmp_path / "reference").mkdir()
-    (tmp_path / "reference" / "rates.csv").write_text(rates)
+    (tmp_path / "reference" / "rates.csv").write_text(rates, encoding="utf-8")
     schema = CategorySchema(name="grants", handler="generic", fields=[
         FieldSpec(name="id", generated=True),
         FieldSpec(name="start_date", type="date", precision="year"),
@@ -120,6 +120,6 @@ def test_an_amount_with_no_rate_yet_derives_nothing(tmp_path):
 
 
 def test_a_category_without_amounts_derives_no_converted_field(tmp_path):
-    (tmp_path / "parco.yaml").write_text("currency: {default: CAD, report: CAD}\n")
+    (tmp_path / "parco.yaml").write_text("currency: {default: CAD, report: CAD}\n", encoding="utf-8")
     handler = GenericHandler(_schema([]), _context(tmp_path))
     assert handler.derived_fields() == []

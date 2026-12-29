@@ -193,7 +193,7 @@ fields:
 
 def _write_grants_schema(tmp_path, lookups):
     path = tmp_path / "grants.yaml"
-    path.write_text("name: grants\nfields:\n  - {name: id}\n  - {name: funder}\nlookups:\n" + lookups)
+    path.write_text("name: grants\nfields:\n  - {name: id}\n  - {name: funder}\nlookups:\n" + lookups, encoding="utf-8")
     return path
 
 
@@ -205,7 +205,7 @@ def test_schema_reads_lookups(tmp_path):
 
 def test_schema_without_lookups_has_none(tmp_path):
     path = tmp_path / "grants.yaml"
-    path.write_text("name: grants\nfields:\n  - {name: id}\n")
+    path.write_text("name: grants\nfields:\n  - {name: id}\n", encoding="utf-8")
     assert load_category_schema(path).lookups == []
 
 

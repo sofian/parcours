@@ -13,10 +13,10 @@ runner = CliRunner()
 
 @pytest.fixture
 def data_repo(tmp_path, monkeypatch):
-    (tmp_path / "parco.yaml").write_text("name: test-repo\n")
+    (tmp_path / "parco.yaml").write_text("name: test-repo\n", encoding="utf-8")
     (tmp_path / "categories").mkdir()
     (tmp_path / "categories" / "grants.yaml").write_text(
-        "name: grants\nhandler: generic\nfields:\n  - {name: id, generated: true}\n  - {name: funder}\n"
+        "name: grants\nhandler: generic\nfields:\n  - {name: id, generated: true}\n  - {name: funder}\n", encoding="utf-8"
     )
     monkeypatch.chdir(tmp_path)
     return tmp_path

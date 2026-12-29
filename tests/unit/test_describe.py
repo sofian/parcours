@@ -119,6 +119,6 @@ def test_completion_installed_checks_the_shell_specific_script(tmp_path):
 
     assert completion_installed("bash", home=tmp_path) is False
     (tmp_path / ".bash_completions").mkdir()
-    (tmp_path / ".bash_completions" / "parco.sh").write_text("")
+    (tmp_path / ".bash_completions" / "parco.sh").write_text("", encoding="utf-8")
     assert completion_installed("bash", home=tmp_path) is True
     assert completion_installed("powershell", home=tmp_path) is False

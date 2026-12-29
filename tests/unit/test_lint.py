@@ -17,23 +17,23 @@ fields:
 dedup:
   - when: [{exact: title_en}]
     as: duplicate
-""")
-    (tmp_path / "vocab.yaml").write_text("widget_status: [draft, published]\n")
+""", encoding="utf-8")
+    (tmp_path / "vocab.yaml").write_text("widget_status: [draft, published]\n", encoding="utf-8")
     (tmp_path / "entries").mkdir()
-    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\nwidgets,section,Widgets,Widgets\n")
+    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\nwidgets,section,Widgets,Widgets\n", encoding="utf-8")
     return tmp_path
 
 
 def test_no_issues_for_valid_data(tmp_path):
     repo = _setup_data_repo(tmp_path)
-    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,A Widget,draft\n")
+    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,A Widget,draft\n", encoding="utf-8")
 
     assert run_lint(repo) == []
 
 
 def test_flags_a_missing_required_field(tmp_path):
     repo = _setup_data_repo(tmp_path)
-    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,,draft\n")
+    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,,draft\n", encoding="utf-8")
 
     issues = run_lint(repo)
 
@@ -42,8 +42,8 @@ def test_flags_a_missing_required_field(tmp_path):
 
 def test_flags_a_missing_translation(tmp_path):
     repo = _setup_data_repo(tmp_path)
-    (repo / "entries" / "translations.csv").write_text("id,category,en,fr\nwidgets,section,Widgets,\n")
-    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,A Widget,draft\n")
+    (repo / "entries" / "translations.csv").write_text("id,category,en,fr\nwidgets,section,Widgets,\n", encoding="utf-8")
+    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,A Widget,draft\n", encoding="utf-8")
 
     issues = run_lint(repo)
 
@@ -58,9 +58,9 @@ handler: generic
 fields:
   - {name: id, generated: true}
   - {name: title_en, required: true}
-""")
-    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,,draft\n")
-    (repo / "entries" / "gadgets.csv").write_text("id,title_en\ngadget-1,,\n")
+""", encoding="utf-8")
+    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,,draft\n", encoding="utf-8")
+    (repo / "entries" / "gadgets.csv").write_text("id,title_en\ngadget-1,,\n", encoding="utf-8")
 
     issues = run_lint(repo, category_filter="widgets")
 
@@ -78,13 +78,13 @@ options:
 fields:
   - {name: id, generated: true}
   - {name: citekey, required: true}
-""")
-    (tmp_path / "vocab.yaml").write_text("{}\n")
+""", encoding="utf-8")
+    (tmp_path / "vocab.yaml").write_text("{}\n", encoding="utf-8")
     (tmp_path / "entries").mkdir()
-    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n")
+    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n", encoding="utf-8")
     (tmp_path / "reference").mkdir()
-    (tmp_path / "reference" / "library.json").write_text(json.dumps([]))
-    (tmp_path / "entries" / "publications.csv").write_text("id,citekey\npub-1,nonexistent-key\n")
+    (tmp_path / "reference" / "library.json").write_text(json.dumps([]), encoding="utf-8")
+    (tmp_path / "entries" / "publications.csv").write_text("id,citekey\npub-1,nonexistent-key\n", encoding="utf-8")
 
     issues = run_lint(tmp_path)
 
@@ -101,9 +101,9 @@ fields:
   - {name: title_en, required: true}
   - {name: status, required: true, vocab: widget_status}
   - {name: location, glossary: location}
-""")
+""", encoding="utf-8")
     (repo / "entries" / "widgets.csv").write_text(
-        "id,title_en,status,location\nwidget-1,A Widget,draft,Montreal\n"
+        "id,title_en,status,location\nwidget-1,A Widget,draft,Montreal\n", encoding="utf-8"
     )
 
     issues = run_lint(repo)
@@ -124,12 +124,12 @@ fields:
   - {name: title_en, required: true}
   - {name: status, required: true, vocab: widget_status}
   - {name: location, glossary: location}
-""")
+""", encoding="utf-8")
     (repo / "entries" / "translations.csv").write_text(
-        "id,category,en,fr\nwidgets,section,Widgets,Widgets\nMontreal,location,Montreal,Montréal\n"
+        "id,category,en,fr\nwidgets,section,Widgets,Widgets\nMontreal,location,Montreal,Montréal\n", encoding="utf-8"
     )
     (repo / "entries" / "widgets.csv").write_text(
-        "id,title_en,status,location\nwidget-1,A Widget,draft,Montreal\n"
+        "id,title_en,status,location\nwidget-1,A Widget,draft,Montreal\n", encoding="utf-8"
     )
 
     issues = run_lint(repo)
@@ -147,9 +147,9 @@ fields:
   - {name: title_en, required: true}
   - {name: status, required: true, vocab: widget_status}
   - {name: location, glossary: location}
-""")
+""", encoding="utf-8")
     (repo / "entries" / "widgets.csv").write_text(
-        "id,title_en,status,location\nwidget-1,A Widget,draft,Montreal\n"
+        "id,title_en,status,location\nwidget-1,A Widget,draft,Montreal\n", encoding="utf-8"
     )
 
     issues = run_lint(repo)
@@ -167,8 +167,8 @@ fields:
   - {name: id, generated: true}
   - {name: title_en, required: true}
   - {name: status, required: true, vocab: nope}
-""")
-    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,A Widget,draft\n")
+""", encoding="utf-8")
+    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,A Widget,draft\n", encoding="utf-8")
 
     with pytest.raises(ConfigError, match="nope"):
         run_lint(repo)
@@ -183,19 +183,19 @@ fields:
   - {name: id, generated: true}
   - {name: title_en}
   - {name: title_fr}
-""")
+""", encoding="utf-8")
     (repo / "categories" / "shows.yaml").write_text("""
 name: shows
 handler: generic
 fields:
   - {name: id, generated: true}
   - {name: artworks, titles_in: artworks}
-""")
+""", encoding="utf-8")
     (repo / "entries" / "translations.csv").write_text(
-        "id,category,en,fr\nwidgets,section,Widgets,Widgets\nartworks,section,Artworks,Œuvres\nshows,section,Shows,Expos\n"
+        "id,category,en,fr\nwidgets,section,Widgets,Widgets\nartworks,section,Artworks,Œuvres\nshows,section,Shows,Expos\n", encoding="utf-8"
     )
-    (repo / "entries" / "artworks.csv").write_text("id,title_en,title_fr\nw1,Tidal Map,\nw2,,Night Garden\n")
-    (repo / "entries" / "shows.csv").write_text(f'id,artworks\ns1,"{shown}"\n')
+    (repo / "entries" / "artworks.csv").write_text("id,title_en,title_fr\nw1,Tidal Map,\nw2,,Night Garden\n", encoding="utf-8")
+    (repo / "entries" / "shows.csv").write_text(f'id,artworks\ns1,"{shown}"\n', encoding="utf-8")
     return repo
 
 
@@ -214,7 +214,7 @@ def test_a_title_missing_from_the_referenced_category_is_a_warning(tmp_path):
 def test_flags_a_row_with_a_blank_id(tmp_path):
     # Rows typed straight into the CSV have no id; lint points at --fix.
     repo = _setup_data_repo(tmp_path)
-    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\n,A Widget,draft\n")
+    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\n,A Widget,draft\n", encoding="utf-8")
 
     issues = run_lint(repo)
 
@@ -235,18 +235,18 @@ fields:
   - {name: title_en}
   - {name: short_title}
   - {name: series}
-""")
+""", encoding="utf-8")
     (repo / "entries" / "artworks.csv").write_text(
         "id,title_en,short_title,series\n"
         "w1,Glass Choir: Songs for Breaking Windows,Glass Choir,\n"
         "w2,Tidal Map I,,Tides\n"
-        "w3,Tidal Map II,,Tides\n"
+        "w3,Tidal Map II,,Tides\n", encoding="utf-8"
     )
     assert run_lint(repo) == []
 
 
 def _grants_repo(tmp_path, rates):
-    (tmp_path / "parco.yaml").write_text("currency: {default: CAD, report: CAD}\n")
+    (tmp_path / "parco.yaml").write_text("currency: {default: CAD, report: CAD}\n", encoding="utf-8")
     (tmp_path / "categories").mkdir()
     (tmp_path / "categories" / "grants.yaml").write_text("""
 name: grants
@@ -256,15 +256,15 @@ fields:
   - {name: start_date, type: date, precision: year}
   - {name: amount, type: number}
   - {name: currency}
-""")
-    (tmp_path / "vocab.yaml").write_text("{}\n")
+""", encoding="utf-8")
+    (tmp_path / "vocab.yaml").write_text("{}\n", encoding="utf-8")
     (tmp_path / "entries").mkdir()
-    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n")
+    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n", encoding="utf-8")
     (tmp_path / "entries" / "grants.csv").write_text(
-        "id,start_date,amount,currency\ng1,2020,1100,USD\ng2,2020,500,CAD\ng3,2021,,USD\n"
+        "id,start_date,amount,currency\ng1,2020,1100,USD\ng2,2020,500,CAD\ng3,2021,,USD\n", encoding="utf-8"
     )
     (tmp_path / "reference").mkdir()
-    (tmp_path / "reference" / "rates.csv").write_text(rates)
+    (tmp_path / "reference" / "rates.csv").write_text(rates, encoding="utf-8")
     return tmp_path
 
 
@@ -284,8 +284,8 @@ def test_no_exchange_rate_warning_once_the_rate_is_there(tmp_path):
 def test_lint_flags_unknown_list_fields(tmp_path):
     repo = _setup_data_repo(tmp_path)
     schema_path = repo / "categories" / "widgets.yaml"
-    schema_path.write_text(schema_path.read_text() + "list_fields: [title, bogus]\n")
-    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,A Widget,draft\n")
+    schema_path.write_text(schema_path.read_text(encoding="utf-8") + "list_fields: [title, bogus]\n", encoding="utf-8")
+    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,A Widget,draft\n", encoding="utf-8")
 
     issues = run_lint(repo)
 
@@ -298,7 +298,7 @@ def test_lint_flags_unknown_list_fields(tmp_path):
 def test_lint_reports_no_list_fields_issue_without_list_fields(tmp_path):
     repo = _setup_data_repo(tmp_path)
     schema_path = repo / "categories" / "widgets.yaml"
-    schema_path.write_text(schema_path.read_text() + "require_one_of:\n  - [title_en, titel_fr]\n")
-    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,A Widget,draft\n")
+    schema_path.write_text(schema_path.read_text(encoding="utf-8") + "require_one_of:\n  - [title_en, titel_fr]\n", encoding="utf-8")
+    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,A Widget,draft\n", encoding="utf-8")
 
     assert [i for i in run_lint(repo) if i.field == "list_fields"] == []

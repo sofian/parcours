@@ -5,12 +5,12 @@ from parcours.core.repo import load_repo_config
 
 
 def test_finds_marker_in_current_directory(tmp_path):
-    (tmp_path / MARKER_FILENAME).write_text("name: test\n")
+    (tmp_path / MARKER_FILENAME).write_text("name: test\n", encoding="utf-8")
     assert find_data_repo(start=tmp_path, env={}) == tmp_path
 
 
 def test_finds_marker_in_parent_directory(tmp_path):
-    (tmp_path / MARKER_FILENAME).write_text("name: test\n")
+    (tmp_path / MARKER_FILENAME).write_text("name: test\n", encoding="utf-8")
     nested = tmp_path / "a" / "b" / "c"
     nested.mkdir(parents=True)
     assert find_data_repo(start=nested, env={}) == tmp_path
@@ -19,7 +19,7 @@ def test_finds_marker_in_parent_directory(tmp_path):
 def test_env_var_overrides_marker_search(tmp_path):
     marker_dir = tmp_path / "marker_repo"
     marker_dir.mkdir()
-    (marker_dir / MARKER_FILENAME).write_text("name: test\n")
+    (marker_dir / MARKER_FILENAME).write_text("name: test\n", encoding="utf-8")
     env_dir = tmp_path / "env_repo"
     env_dir.mkdir()
     result = find_data_repo(start=marker_dir, env={"PARCO_DATA_DIR": str(env_dir)})
@@ -29,7 +29,7 @@ def test_env_var_overrides_marker_search(tmp_path):
 def test_explicit_path_overrides_everything(tmp_path):
     marker_dir = tmp_path / "marker_repo"
     marker_dir.mkdir()
-    (marker_dir / MARKER_FILENAME).write_text("name: test\n")
+    (marker_dir / MARKER_FILENAME).write_text("name: test\n", encoding="utf-8")
     explicit_dir = tmp_path / "explicit_repo"
     explicit_dir.mkdir()
     result = find_data_repo(
@@ -46,7 +46,7 @@ def test_falls_back_to_config_file(tmp_path, monkeypatch):
     config_dir.mkdir(parents=True)
     data_repo = tmp_path / "configured_repo"
     data_repo.mkdir()
-    (config_dir / "config.yaml").write_text(f"data_dir: {data_repo}\n")
+    (config_dir / "config.yaml").write_text(f"data_dir: {data_repo}\n", encoding="utf-8")
     monkeypatch.setattr(Path, "home", lambda: config_home)
 
     no_marker_dir = tmp_path / "no_marker"

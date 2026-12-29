@@ -4,7 +4,7 @@ from parcours.core.vocab import load_vocab, is_valid_value, VocabError
 
 def test_loads_named_lists(tmp_path):
     path = tmp_path / "vocab.yaml"
-    path.write_text("widget_status: [draft, published]\ncolor: [red, blue]\n")
+    path.write_text("widget_status: [draft, published]\ncolor: [red, blue]\n", encoding="utf-8")
 
     vocab = load_vocab(path)
 
@@ -13,7 +13,7 @@ def test_loads_named_lists(tmp_path):
 
 def test_rejects_non_list_entries(tmp_path):
     path = tmp_path / "vocab.yaml"
-    path.write_text("widget_status: not-a-list\n")
+    path.write_text("widget_status: not-a-list\n", encoding="utf-8")
 
     with pytest.raises(VocabError):
         load_vocab(path)

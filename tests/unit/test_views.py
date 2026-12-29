@@ -69,5 +69,5 @@ showcases:
   entry_type: NormalEntry
   filter: {format: showcase}
   fields: {name: "{venue}"}
-""")
+""", encoding="utf-8")
     assert load_views(path)["showcases"].filter == {"format": "showcase"}

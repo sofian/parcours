@@ -35,7 +35,7 @@ def _money_schema(date_field="start_date"):
 
 
 def _repo(tmp_path, report="CAD", default="CAD"):
-    (tmp_path / "parco.yaml").write_text(f"currency: {{default: {default}, report: {report}}}\n")
+    (tmp_path / "parco.yaml").write_text(f"currency: {{default: {default}, report: {report}}}\n", encoding="utf-8")
     return tmp_path
 
 
@@ -126,7 +126,7 @@ def test_converted_field_is_named_after_the_report_currency(tmp_path):
 
 
 def test_converted_field_is_none_without_a_report_currency(tmp_path):
-    (tmp_path / "parco.yaml").write_text("name: x\n")
+    (tmp_path / "parco.yaml").write_text("name: x\n", encoding="utf-8")
     assert converted_field(tmp_path) is None
 
 

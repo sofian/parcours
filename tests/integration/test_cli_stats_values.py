@@ -115,7 +115,7 @@ fields:
   - {name: end_date, type: date, precision: year}
   - {name: amount, type: number}
   - {name: currency, default: $currency.default}
-""")
+""", encoding="utf-8")
     (repo / "entries" / "grants.csv").write_text(
         "id,funder,start_date,end_date,amount,currency\n"
         "g1,FRQSC,2019,2022,1461,CAD\n"        # 1461 days: 365/366/365/365 a year

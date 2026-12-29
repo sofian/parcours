@@ -6,7 +6,7 @@ runner = CliRunner()
 
 
 def _setup_data_repo(tmp_path):
-    (tmp_path / "parco.yaml").write_text("name: test-repo\n")
+    (tmp_path / "parco.yaml").write_text("name: test-repo\n", encoding="utf-8")
     (tmp_path / "categories").mkdir()
     (tmp_path / "categories" / "widgets.yaml").write_text("""
 name: widgets
@@ -14,10 +14,10 @@ handler: generic
 fields:
   - {name: id, generated: true}
   - {name: title_en, required: true}
-""")
-    (tmp_path / "vocab.yaml").write_text("{}\n")
+""", encoding="utf-8")
+    (tmp_path / "vocab.yaml").write_text("{}\n", encoding="utf-8")
     (tmp_path / "entries").mkdir()
-    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n")
+    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n", encoding="utf-8")
     (tmp_path / "entries" / "widgets.csv").write_text(
         "id,title_en\nabc123,First Widget\ndef456,Second Widget\n", encoding="utf-8"
     )

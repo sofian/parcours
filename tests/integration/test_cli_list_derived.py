@@ -17,7 +17,7 @@ def _header(stdout):
 
 
 def _setup_publications_repo(tmp_path):
-    (tmp_path / "parco.yaml").write_text("name: test-repo\n")
+    (tmp_path / "parco.yaml").write_text("name: test-repo\n", encoding="utf-8")
     (tmp_path / "categories").mkdir()
     (tmp_path / "categories" / "publications.yaml").write_text("""
 name: publications
@@ -31,8 +31,8 @@ fields:
   - {name: id, generated: true}
   - {name: citekey, required: true}
   - {name: status, required: true}
-""")
-    (tmp_path / "vocab.yaml").write_text("{}\n")
+""", encoding="utf-8")
+    (tmp_path / "vocab.yaml").write_text("{}\n", encoding="utf-8")
     (tmp_path / "reference").mkdir()
     (tmp_path / "reference" / "library.json").write_text(json.dumps([
         {"id": "a", "type": "book"},
@@ -40,7 +40,7 @@ fields:
         {"id": "c", "type": "book"},
     ]), encoding="utf-8")
     (tmp_path / "entries").mkdir()
-    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n")
+    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n", encoding="utf-8")
     (tmp_path / "entries" / "publications.csv").write_text(
         "id,citekey,status\n"
         "p1,a,published\n"

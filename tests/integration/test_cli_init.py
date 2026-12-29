@@ -67,7 +67,7 @@ def test_init_aborts_when_confirm_declined(tmp_path, monkeypatch):
 def test_init_refuses_before_prompting_if_repo_already_exists(tmp_path, monkeypatch):
     target = tmp_path / "existing"
     target.mkdir()
-    (target / "parco.yaml").write_text("currency: {default: CAD, report: CAD}\n")
+    (target / "parco.yaml").write_text("currency: {default: CAD, report: CAD}\n", encoding="utf-8")
 
     result = runner.invoke(app, ["init", str(target)])
 

@@ -6,7 +6,7 @@ runner = CliRunner()
 
 
 def _setup_data_repo(tmp_path):
-    (tmp_path / "parco.yaml").write_text("name: test-repo\n")
+    (tmp_path / "parco.yaml").write_text("name: test-repo\n", encoding="utf-8")
     (tmp_path / "categories").mkdir()
     (tmp_path / "categories" / "widgets.yaml").write_text("""
 name: widgets
@@ -18,10 +18,10 @@ fields:
 dedup:
   - when: [{exact: title_en}]
     as: duplicate
-""")
-    (tmp_path / "vocab.yaml").write_text("widget_status: [draft, published]\n")
+""", encoding="utf-8")
+    (tmp_path / "vocab.yaml").write_text("widget_status: [draft, published]\n", encoding="utf-8")
     (tmp_path / "entries").mkdir()
-    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n")
+    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n", encoding="utf-8")
     return tmp_path
 
 

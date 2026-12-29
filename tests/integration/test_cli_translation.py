@@ -6,7 +6,7 @@ runner = CliRunner()
 
 
 def _setup_data_repo(tmp_path):
-    (tmp_path / "parco.yaml").write_text("name: test-repo\n")
+    (tmp_path / "parco.yaml").write_text("name: test-repo\n", encoding="utf-8")
     return tmp_path
 
 

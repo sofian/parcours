@@ -10,7 +10,7 @@ runner = CliRunner()
 
 
 def _setup_data_repo(tmp_path):
-    (tmp_path / "parco.yaml").write_text("name: test-repo\n")
+    (tmp_path / "parco.yaml").write_text("name: test-repo\n", encoding="utf-8")
     (tmp_path / "categories").mkdir()
     (tmp_path / "categories" / "grants.yaml").write_text("""
 name: grants
@@ -27,7 +27,7 @@ fields:
   - {name: comment, type: text}
 require_one_of:
   - [title_en, title_fr]
-""")
+""", encoding="utf-8")
     (tmp_path / "categories" / "publications.yaml").write_text("""
 name: publications
 handler: publications
@@ -37,12 +37,12 @@ options:
 fields:
   - {name: id, generated: true}
   - {name: citekey, required: true}
-""")
-    (tmp_path / "vocab.yaml").write_text("grant_status: [awarded, declined, pending]\n")
+""", encoding="utf-8")
+    (tmp_path / "vocab.yaml").write_text("grant_status: [awarded, declined, pending]\n", encoding="utf-8")
     (tmp_path / "reference").mkdir()
     (tmp_path / "reference" / "library.json").write_text(json.dumps([]), encoding="utf-8")
     (tmp_path / "entries").mkdir()
-    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n")
+    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n", encoding="utf-8")
     (tmp_path / "entries" / "grants.csv").write_text(
         "id,title_en,title_fr,status,start_date,end_date,country,shared,comment\n"
         "g1,One,,awarded,2020-01,2021-01,Canada,false,\n"

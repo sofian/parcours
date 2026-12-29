@@ -6,7 +6,7 @@ runner = CliRunner()
 
 
 def _setup_data_repo(tmp_path):
-    (tmp_path / "parco.yaml").write_text("name: test-repo\n")
+    (tmp_path / "parco.yaml").write_text("name: test-repo\n", encoding="utf-8")
     (tmp_path / "categories").mkdir()
     (tmp_path / "categories" / "grants.yaml").write_text("""
 name: grants
@@ -19,11 +19,11 @@ fields:
   - {name: role, required: true}
   - {name: start_date, type: date, precision: month, required: true}
   - {name: end_date, type: date, precision: month}
-""")
-    (tmp_path / "vocab.yaml").write_text("{}\n")
+""", encoding="utf-8")
+    (tmp_path / "vocab.yaml").write_text("{}\n", encoding="utf-8")
     (tmp_path / "entries").mkdir()
     (tmp_path / "entries" / "translations.csv").write_text(
-        "id,category,en,fr\ngrants,section,Grants,Subventions\n"
+        "id,category,en,fr\ngrants,section,Grants,Subventions\n", encoding="utf-8"
     )
     (tmp_path / "identity.yaml").write_text("""
 name:
@@ -32,7 +32,7 @@ name:
 variants:
   academic:
     email: jane@example.edu
-""")
+""", encoding="utf-8")
     (tmp_path / "views.yaml").write_text("""
 grants:
   source: grants
@@ -41,7 +41,7 @@ grants:
     name: "{title}"
     start_date: start_date
     end_date: end_date
-""")
+""", encoding="utf-8")
     (tmp_path / "profiles").mkdir()
     (tmp_path / "profiles" / "academic-en.yaml").write_text("""
 meta:
@@ -53,7 +53,7 @@ meta:
 sections:
   - id: grants
     source: grants
-""")
+""", encoding="utf-8")
     return tmp_path
 
 
@@ -61,7 +61,7 @@ def test_build_writes_the_rendered_file(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
     (repo / "entries" / "grants.csv").write_text(
         "id,title_en,title_fr,funder,role,start_date,end_date\n"
-        "g1,Big Grant,Grande subvention,FRQSC,PI,2020-01,2022-01\n"
+        "g1,Big Grant,Grande subvention,FRQSC,PI,2020-01,2022-01\n", encoding="utf-8"
     )
     monkeypatch.chdir(repo)
 
@@ -82,7 +82,7 @@ def test_build_refuses_on_lint_error_without_force(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
     (repo / "entries" / "grants.csv").write_text(
         "id,title_en,title_fr,funder,role,start_date,end_date\n"
-        "g1,,,,,2020-01,2022-01\n"
+        "g1,,,,,2020-01,2022-01\n", encoding="utf-8"
     )
     monkeypatch.chdir(repo)
 
@@ -96,7 +96,7 @@ def test_build_force_bypasses_lint_gate(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
     (repo / "entries" / "grants.csv").write_text(
         "id,title_en,title_fr,funder,role,start_date,end_date\n"
-        "g1,,,,,2020-01,2022-01\n"
+        "g1,,,,,2020-01,2022-01\n", encoding="utf-8"
     )
     monkeypatch.chdir(repo)
 
@@ -115,7 +115,7 @@ def test_build_rejects_docx(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
     (repo / "entries" / "grants.csv").write_text(
         "id,title_en,title_fr,funder,role,start_date,end_date\n"
-        "g1,Big Grant,Grande subvention,FRQSC,PI,2020-01,2022-01\n"
+        "g1,Big Grant,Grande subvention,FRQSC,PI,2020-01,2022-01\n", encoding="utf-8"
     )
     monkeypatch.chdir(repo)
 
@@ -139,7 +139,7 @@ def test_build_respects_custom_output_dir(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
     (repo / "entries" / "grants.csv").write_text(
         "id,title_en,title_fr,funder,role,start_date,end_date\n"
-        "g1,Big Grant,Grande subvention,FRQSC,PI,2020-01,2022-01\n"
+        "g1,Big Grant,Grande subvention,FRQSC,PI,2020-01,2022-01\n", encoding="utf-8"
     )
     monkeypatch.chdir(repo)
 
@@ -184,7 +184,7 @@ def test_build_markdown_writes_the_file_without_rendercv(tmp_path, monkeypatch):
 def test_build_markdown_from_the_profiles_own_format(tmp_path, monkeypatch):
     repo = _grant_repo(tmp_path, monkeypatch)
     path = repo / "profiles" / "academic-en.yaml"
-    path.write_text(path.read_text().replace("format: pdf", "format: markdown"))
+    path.write_text(path.read_text(encoding="utf-8").replace("format: pdf", "format: markdown"), encoding="utf-8")
     assert runner.invoke(app, ["build", "--profile", "academic-en"]).exit_code == 0
     assert (repo / "build" / "cv-academic-en.md").is_file()
 
@@ -206,7 +206,7 @@ def test_build_names_the_supported_formats(tmp_path, monkeypatch):
 def test_build_pdf_from_a_profile_without_a_theme_exits_cleanly(tmp_path, monkeypatch):
     repo = _grant_repo(tmp_path, monkeypatch)
     path = repo / "profiles" / "academic-en.yaml"
-    path.write_text(path.read_text().replace("  theme: sb2nov\n", ""))
+    path.write_text(path.read_text(encoding="utf-8").replace("  theme: sb2nov\n", ""), encoding="utf-8")
     result = runner.invoke(app, ["build", "--profile", "academic-en", "--format", "pdf"])
     assert result.exit_code == 1
     assert "meta.theme" in result.stdout

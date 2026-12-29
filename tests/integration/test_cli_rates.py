@@ -14,7 +14,7 @@ _ECB_CSV = """Date,USD,CAD,
 
 
 def _setup_grants_repo(tmp_path, rates=None, git=False):
-    (tmp_path / "parco.yaml").write_text("currency: {default: CAD, report: CAD}\n")
+    (tmp_path / "parco.yaml").write_text("currency: {default: CAD, report: CAD}\n", encoding="utf-8")
     (tmp_path / "categories").mkdir()
     (tmp_path / "categories" / "grants.yaml").write_text("""
 name: grants
@@ -26,10 +26,10 @@ fields:
   - {name: start_date, type: date, precision: year}
   - {name: amount, type: number}
   - {name: currency, default: $currency.default}
-""")
-    (tmp_path / "vocab.yaml").write_text("{}\n")
+""", encoding="utf-8")
+    (tmp_path / "vocab.yaml").write_text("{}\n", encoding="utf-8")
     (tmp_path / "entries").mkdir()
-    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n")
+    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n", encoding="utf-8")
     (tmp_path / "entries" / "grants.csv").write_text(
         "id,funder,role,start_date,amount,currency\n"
         "g1,FRQSC,pi,2020,1000,CAD\n"
@@ -40,7 +40,7 @@ fields:
     )
     if rates is not None:
         (tmp_path / "reference").mkdir()
-        (tmp_path / "reference" / "rates.csv").write_text(rates)
+        (tmp_path / "reference" / "rates.csv").write_text(rates, encoding="utf-8")
     if git:
         for cmd in (["git", "init", "-q"], ["git", "add", "-A"], ["git", "commit", "-q", "-m", "init"]):
             subprocess.run(cmd, cwd=tmp_path, check=True, capture_output=True)
@@ -121,7 +121,7 @@ def test_refresh_rates_appends_and_commits(tmp_path, monkeypatch):
 
 def test_refresh_rates_does_not_commit_a_rates_file_that_had_hand_edits(tmp_path, monkeypatch):
     repo = _setup_grants_repo(tmp_path, rates="month,from,to,rate\n", git=True)
-    (repo / "reference" / "rates.csv").write_text("month,from,to,rate\n2019-12,EUR,USD,1.11\n")
+    (repo / "reference" / "rates.csv").write_text("month,from,to,rate\n2019-12,EUR,USD,1.11\n", encoding="utf-8")
     monkeypatch.chdir(repo)
     monkeypatch.setattr("parcours.core.rates.fetch_ecb_history", lambda: _ECB_CSV)
     result = runner.invoke(app, ["refresh", "rates"])

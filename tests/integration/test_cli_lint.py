@@ -6,7 +6,7 @@ runner = CliRunner()
 
 
 def _setup_data_repo(tmp_path):
-    (tmp_path / "parco.yaml").write_text("name: test-repo\n")
+    (tmp_path / "parco.yaml").write_text("name: test-repo\n", encoding="utf-8")
     (tmp_path / "categories").mkdir()
     (tmp_path / "categories" / "widgets.yaml").write_text("""
 name: widgets
@@ -15,16 +15,16 @@ fields:
   - {name: id, generated: true}
   - {name: title_en, required: true}
   - {name: status, required: true, vocab: widget_status}
-""")
-    (tmp_path / "vocab.yaml").write_text("widget_status: [draft, published]\n")
+""", encoding="utf-8")
+    (tmp_path / "vocab.yaml").write_text("widget_status: [draft, published]\n", encoding="utf-8")
     (tmp_path / "entries").mkdir()
-    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\nwidgets,section,Widgets,Widgets\n")
+    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\nwidgets,section,Widgets,Widgets\n", encoding="utf-8")
     return tmp_path
 
 
 def test_lint_command_reports_no_issues_with_exit_code_zero(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
-    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,A Widget,draft\n")
+    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,A Widget,draft\n", encoding="utf-8")
     monkeypatch.chdir(repo)
 
     result = runner.invoke(app, ["lint"])
@@ -35,7 +35,7 @@ def test_lint_command_reports_no_issues_with_exit_code_zero(tmp_path, monkeypatc
 
 def test_lint_command_reports_issues_with_nonzero_exit_code(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
-    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,,draft\n")
+    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,,draft\n", encoding="utf-8")
     monkeypatch.chdir(repo)
 
     result = runner.invoke(app, ["lint"])
@@ -56,7 +56,7 @@ def test_lint_command_fails_clearly_with_no_data_repo(tmp_path, monkeypatch):
 
 def test_lint_command_exits_2_with_clear_message_on_missing_vocab_file(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
-    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,A Widget,draft\n")
+    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,A Widget,draft\n", encoding="utf-8")
     (repo / "vocab.yaml").unlink()
     monkeypatch.chdir(repo)
 
@@ -68,7 +68,7 @@ def test_lint_command_exits_2_with_clear_message_on_missing_vocab_file(tmp_path,
 
 def test_lint_command_accepts_a_category_filter(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
-    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,A Widget,draft\n")
+    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,A Widget,draft\n", encoding="utf-8")
     monkeypatch.chdir(repo)
 
     result = runner.invoke(app, ["lint", "widgets"])
@@ -86,9 +86,9 @@ fields:
   - {name: title_en, required: true}
   - {name: status, required: true, vocab: widget_status}
   - {name: location, glossary: location}
-""")
+""", encoding="utf-8")
     (repo / "entries" / "widgets.csv").write_text(
-        "id,title_en,status,location\nwidget-1,A Widget,draft,Montreal\n"
+        "id,title_en,status,location\nwidget-1,A Widget,draft,Montreal\n", encoding="utf-8"
     )
     monkeypatch.chdir(repo)
 
@@ -109,7 +109,7 @@ def _mock_git(monkeypatch):
 
 def test_fix_interactive_fixes_a_blank_required_field(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
-    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,,draft\n")
+    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,,draft\n", encoding="utf-8")
     monkeypatch.chdir(repo)
     _mock_git(monkeypatch)
 
@@ -131,9 +131,9 @@ fields:
   - {name: title_en, required: true}
   - {name: status, required: true, vocab: widget_status}
   - {name: location, glossary: location}
-""")
+""", encoding="utf-8")
     (repo / "entries" / "widgets.csv").write_text(
-        "id,title_en,status,location\nwidget-1,A Widget,draft,Montreal\n"
+        "id,title_en,status,location\nwidget-1,A Widget,draft,Montreal\n", encoding="utf-8"
     )
     monkeypatch.chdir(repo)
     _mock_git(monkeypatch)
@@ -151,7 +151,7 @@ fields:
 
 def test_fix_interactive_skip_leaves_the_issue_unresolved(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
-    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,,draft\n")
+    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,,draft\n", encoding="utf-8")
     monkeypatch.chdir(repo)
     _mock_git(monkeypatch)
 
@@ -166,7 +166,7 @@ def test_fix_interactive_skip_leaves_the_issue_unresolved(tmp_path, monkeypatch)
 def test_fix_interactive_quit_stops_processing_remaining_rows(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
     (repo / "entries" / "widgets.csv").write_text(
-        "id,title_en,status\nwidget-1,,draft\nwidget-2,,draft\n"
+        "id,title_en,status\nwidget-1,,draft\nwidget-2,,draft\n", encoding="utf-8"
     )
     monkeypatch.chdir(repo)
     _mock_git(monkeypatch)
@@ -181,7 +181,7 @@ def test_fix_interactive_quit_stops_processing_remaining_rows(tmp_path, monkeypa
 
 def test_fix_fills_blank_ids_then_lints(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
-    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\n,A Widget,draft\n")
+    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\n,A Widget,draft\n", encoding="utf-8")
     monkeypatch.chdir(repo)
     _mock_git(monkeypatch)
 
@@ -196,8 +196,8 @@ def test_fix_fills_blank_ids_then_lints(tmp_path, monkeypatch):
 
 def test_fix_reports_a_file_left_alone_because_it_is_open(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
-    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\n,A Widget,draft\n")
-    (repo / "entries" / ".~lock.widgets.csv#").write_text("lock")
+    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\n,A Widget,draft\n", encoding="utf-8")
+    (repo / "entries" / ".~lock.widgets.csv#").write_text("lock", encoding="utf-8")
     monkeypatch.chdir(repo)
     _mock_git(monkeypatch)
 

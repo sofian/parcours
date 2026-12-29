@@ -60,7 +60,7 @@ def test_scaffold_repo_creates_every_expected_file(tmp_path, monkeypatch):
 def test_scaffold_repo_refuses_if_parco_yaml_already_exists(tmp_path):
     repo = tmp_path / "existing"
     repo.mkdir()
-    (repo / "parco.yaml").write_text("currency: {default: CAD, report: CAD}\n")
+    (repo / "parco.yaml").write_text("currency: {default: CAD, report: CAD}\n", encoding="utf-8")
 
     with pytest.raises(RepoAlreadyExists):
         scaffold_repo(repo, _answers())

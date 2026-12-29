@@ -86,7 +86,7 @@ def test_query_lookup_works_alongside_converted_amounts(tmp_path):
         grants_fields="  - {name: start_date, type: date}\n  - {name: amount, type: number}\n  - {name: currency}\n",
         grants_header="id,funder,start_date,amount,currency", grants_rows="g1,FRQSC,2020,1000,CAD\n",
     )
-    (repo / "parco.yaml").write_text("currency: {default: CAD, report: CAD}\n")  # replaces the empty one
+    (repo / "parco.yaml").write_text("currency: {default: CAD, report: CAD}\n", encoding="utf-8")  # replaces the empty one
     _, rows = run_select_query(repo, "SELECT id, amount_cad, funder_type FROM grants")
     assert rows == [{"id": "g1", "amount_cad": 1000.0, "funder_type": "research-council"}]
 
@@ -135,7 +135,7 @@ def test_lint_reports_a_misconfigured_lookup_once_as_an_error(tmp_path):
     from parcours.core.lint import run_lint
     repo = lint_repo(tmp_path)
     schema_path = repo / "categories" / "grants.yaml"
-    schema_path.write_text(schema_path.read_text().replace("table: organizations", "table: organisations"))
+    schema_path.write_text(schema_path.read_text(encoding="utf-8").replace("table: organizations", "table: organisations"), encoding="utf-8")
     [issue] = [i for i in run_lint(repo) if i.category == "grants"]
     assert (issue.row_id, issue.field, issue.severity) == (None, "funder_type", "error")
     assert "organisations" in issue.message
@@ -147,10 +147,10 @@ def _money_lookup_repo(tmp_path, lookup_name):
         grants_fields="  - {name: start_date, type: date}\n  - {name: amount, type: number}\n  - {name: currency}\n",
         grants_header="id,funder,start_date,amount,currency", grants_rows="g1,FRQSC,2020,1000,CAD\n",
     )
-    (repo / "parco.yaml").write_text("currency: {default: CAD, report: CAD}\n")
-    (repo / "entries" / "translations.csv").write_text("id,category,en,fr\n")
+    (repo / "parco.yaml").write_text("currency: {default: CAD, report: CAD}\n", encoding="utf-8")
+    (repo / "entries" / "translations.csv").write_text("id,category,en,fr\n", encoding="utf-8")
     schema_path = repo / "categories" / "grants.yaml"
-    schema_path.write_text(schema_path.read_text().replace("name: funder_type", f"name: {lookup_name}"))
+    schema_path.write_text(schema_path.read_text(encoding="utf-8").replace("name: funder_type", f"name: {lookup_name}"), encoding="utf-8")
     return repo
 
 
@@ -174,7 +174,7 @@ def test_a_lookup_never_overrides_the_converted_amount(tmp_path):
 def test_query_lookup_is_null_when_the_target_csv_is_empty(tmp_path):
     from parcours.core.data import run_select_query
     repo = lookup_repo(tmp_path, organizations=None)
-    (repo / "entries" / "organizations.csv").write_text("")
+    (repo / "entries" / "organizations.csv").write_text("", encoding="utf-8")
     _, rows = run_select_query(repo, "SELECT id, funder_type FROM grants ORDER BY id")
     assert [r["funder_type"] for r in rows] == [None, None]
 
@@ -188,9 +188,9 @@ def test_query_lookup_is_null_when_the_csv_lacks_its_match_column(tmp_path):
 def test_query_keeps_other_lookups_when_one_target_is_unreadable(tmp_path):
     from parcours.core.data import run_select_query
     repo = lookup_repo(tmp_path)
-    (repo / "categories" / "places.yaml").write_text("name: places\nfields:\n  - {name: id}\n  - {name: key}\n  - {name: kind}\n")
-    (repo / "entries" / "places.csv").write_text("")
+    (repo / "categories" / "places.yaml").write_text("name: places\nfields:\n  - {name: id}\n  - {name: key}\n  - {name: kind}\n", encoding="utf-8")
+    (repo / "entries" / "places.csv").write_text("", encoding="utf-8")
     schema_path = repo / "categories" / "grants.yaml"
-    schema_path.write_text(schema_path.read_text() + "  - {name: funder_kind, table: places, match: funder, field: kind}\n")
+    schema_path.write_text(schema_path.read_text(encoding="utf-8") + "  - {name: funder_kind, table: places, match: funder, field: kind}\n", encoding="utf-8")
     _, rows = run_select_query(repo, "SELECT funder_type, funder_kind FROM grants WHERE id = 'g1'")
     assert rows == [{"funder_type": "research-council", "funder_kind": None}]

@@ -6,7 +6,7 @@ runner = CliRunner()
 
 
 def _setup_data_repo(tmp_path):
-    (tmp_path / "parco.yaml").write_text("name: test-repo\n")
+    (tmp_path / "parco.yaml").write_text("name: test-repo\n", encoding="utf-8")
     (tmp_path / "categories").mkdir()
     (tmp_path / "categories" / "widgets.yaml").write_text("""
 name: widgets
@@ -16,10 +16,10 @@ fields:
   - {name: title_en, required: true}
   - {name: status, required: true}
   - {name: start_date, type: date, precision: year}
-""")
-    (tmp_path / "vocab.yaml").write_text("{}\n")
+""", encoding="utf-8")
+    (tmp_path / "vocab.yaml").write_text("{}\n", encoding="utf-8")
     (tmp_path / "entries").mkdir()
-    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n")
+    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n", encoding="utf-8")
     (tmp_path / "entries" / "widgets.csv").write_text(
         "id,title_en,status,start_date\n"
         "p1,First,published,2020\n"
@@ -153,7 +153,7 @@ def test_stats_on_the_real_publications_schema_has_no_date_field_for_by_year(tmp
     # silently start passing (or silently start failing differently)
     # without this test forcing attention to it.
     repo = tmp_path
-    (repo / "parco.yaml").write_text("name: test-repo\n")
+    (repo / "parco.yaml").write_text("name: test-repo\n", encoding="utf-8")
     (repo / "categories").mkdir()
     (repo / "categories" / "publications.yaml").write_text("""
 name: publications
@@ -163,10 +163,10 @@ options:
 fields:
   - {name: id, generated: true}
   - {name: citekey, required: true}
-""")
-    (repo / "vocab.yaml").write_text("{}\n")
+""", encoding="utf-8")
+    (repo / "vocab.yaml").write_text("{}\n", encoding="utf-8")
     (repo / "entries").mkdir()
-    (repo / "entries" / "translations.csv").write_text("id,category,en,fr\n")
+    (repo / "entries" / "translations.csv").write_text("id,category,en,fr\n", encoding="utf-8")
     (repo / "entries" / "publications.csv").write_text("id,citekey\np1,doe2024\n", encoding="utf-8")
     monkeypatch.chdir(repo)
 
@@ -179,7 +179,7 @@ fields:
 def _setup_publications_repo(tmp_path):
     import json
 
-    (tmp_path / "parco.yaml").write_text("name: test-repo\n")
+    (tmp_path / "parco.yaml").write_text("name: test-repo\n", encoding="utf-8")
     (tmp_path / "categories").mkdir()
     (tmp_path / "categories" / "publications.yaml").write_text("""
 name: publications
@@ -193,8 +193,8 @@ fields:
   - {name: id, generated: true}
   - {name: citekey, required: true}
   - {name: status, required: true}
-""")
-    (tmp_path / "vocab.yaml").write_text("{}\n")
+""", encoding="utf-8")
+    (tmp_path / "vocab.yaml").write_text("{}\n", encoding="utf-8")
     (tmp_path / "reference").mkdir()
     (tmp_path / "reference" / "library.json").write_text(json.dumps([
         {"id": "a", "type": "article-journal"},
@@ -203,7 +203,7 @@ fields:
         {"id": "d", "type": "report"},
     ]), encoding="utf-8")
     (tmp_path / "entries").mkdir()
-    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n")
+    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n", encoding="utf-8")
     (tmp_path / "entries" / "publications.csv").write_text(
         "id,citekey,status\n"
         "p1,a,published\n"

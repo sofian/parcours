@@ -15,7 +15,7 @@ def _header(stdout):
 
 
 def _setup_data_repo(tmp_path):
-    (tmp_path / "parco.yaml").write_text("name: test-repo\n")
+    (tmp_path / "parco.yaml").write_text("name: test-repo\n", encoding="utf-8")
     (tmp_path / "categories").mkdir()
     (tmp_path / "categories" / "widgets.yaml").write_text("""
 name: widgets
@@ -24,10 +24,10 @@ fields:
   - {name: id, generated: true}
   - {name: title_en, required: true}
   - {name: status, required: true, vocab: widget_status}
-""")
-    (tmp_path / "vocab.yaml").write_text("widget_status: [draft, published]\n")
+""", encoding="utf-8")
+    (tmp_path / "vocab.yaml").write_text("widget_status: [draft, published]\n", encoding="utf-8")
     (tmp_path / "entries").mkdir()
-    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n")
+    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n", encoding="utf-8")
     (tmp_path / "entries" / "widgets.csv").write_text(
         "id,title_en,status\nabc123,First Widget,draft\ndef456,Second Widget,published\n",
         encoding="utf-8",
@@ -114,7 +114,7 @@ def test_list_is_read_only_and_does_not_write_or_commit(tmp_path, monkeypatch):
 
 
 def _setup_ordering_repo(tmp_path):
-    (tmp_path / "parco.yaml").write_text("name: test-repo\n")
+    (tmp_path / "parco.yaml").write_text("name: test-repo\n", encoding="utf-8")
     (tmp_path / "categories").mkdir()
     (tmp_path / "categories" / "presentations.yaml").write_text("""
 name: presentations
@@ -124,10 +124,10 @@ fields:
   - {name: title_en, required: true}
   - {name: event_date, type: date, precision: year}
   - {name: weight, type: int}
-""")
-    (tmp_path / "vocab.yaml").write_text("{}\n")
+""", encoding="utf-8")
+    (tmp_path / "vocab.yaml").write_text("{}\n", encoding="utf-8")
     (tmp_path / "entries").mkdir()
-    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n")
+    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n", encoding="utf-8")
     (tmp_path / "entries" / "presentations.csv").write_text(
         "id,title_en,event_date,weight\n"
         "a1,Middle Talk,2022,5\n"
@@ -193,7 +193,7 @@ def test_list_desc_without_order_by_exits_cleanly(tmp_path, monkeypatch):
 
 
 def _setup_publications_repo(tmp_path):
-    (tmp_path / "parco.yaml").write_text("name: test-repo\n")
+    (tmp_path / "parco.yaml").write_text("name: test-repo\n", encoding="utf-8")
     (tmp_path / "categories").mkdir()
     (tmp_path / "categories" / "publications.yaml").write_text("""
 name: publications
@@ -203,17 +203,17 @@ options:
 fields:
   - {name: id, generated: true}
   - {name: citekey, required: true}
-""")
+""", encoding="utf-8")
     (tmp_path / "categories" / "widgets.yaml").write_text("""
 name: widgets
 handler: generic
 fields:
   - {name: id, generated: true}
   - {name: title_en, required: true}
-""")
-    (tmp_path / "vocab.yaml").write_text("{}\n")
+""", encoding="utf-8")
+    (tmp_path / "vocab.yaml").write_text("{}\n", encoding="utf-8")
     (tmp_path / "entries").mkdir()
-    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n")
+    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n", encoding="utf-8")
     (tmp_path / "entries" / "widgets.csv").write_text("id,title_en\nw1,A Widget\n", encoding="utf-8")
     (tmp_path / "entries" / "publications.csv").write_text(
         "id,citekey\np1,doe2024widgets\np2,nonexistent-key\n", encoding="utf-8"
@@ -286,7 +286,7 @@ def test_list_format_citation_uses_custom_style_flag(tmp_path, monkeypatch):
 
 def test_list_format_citation_reads_default_style_from_parco_yaml(tmp_path, monkeypatch):
     repo = _setup_publications_repo(tmp_path)
-    (repo / "parco.yaml").write_text("citation_style: chicago-author-date\n")
+    (repo / "parco.yaml").write_text("citation_style: chicago-author-date\n", encoding="utf-8")
     monkeypatch.chdir(repo)
 
     result = runner.invoke(
@@ -357,7 +357,7 @@ def _setup_date_filter_repo(tmp_path):
     # core/schema.py). `--after`/`--before` need a field literally named
     # `date` to resolve, so this uses that name instead, mirroring the real
     # `presentations` schema in SPECS.md.
-    (tmp_path / "parco.yaml").write_text("name: test-repo\n")
+    (tmp_path / "parco.yaml").write_text("name: test-repo\n", encoding="utf-8")
     (tmp_path / "categories").mkdir()
     (tmp_path / "categories" / "presentations.yaml").write_text("""
 name: presentations
@@ -366,10 +366,10 @@ fields:
   - {name: id, generated: true}
   - {name: title_en, required: true}
   - {name: date, type: date, precision: year}
-""")
-    (tmp_path / "vocab.yaml").write_text("{}\n")
+""", encoding="utf-8")
+    (tmp_path / "vocab.yaml").write_text("{}\n", encoding="utf-8")
     (tmp_path / "entries").mkdir()
-    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n")
+    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n", encoding="utf-8")
     (tmp_path / "entries" / "presentations.csv").write_text(
         "id,title_en,date\n"
         "a1,Middle Talk,2022\n"
@@ -403,7 +403,7 @@ def test_list_after_with_no_date_field_exits_cleanly(tmp_path, monkeypatch):
 
 
 def _setup_text_repo(tmp_path):
-    (tmp_path / "parco.yaml").write_text("name: test-repo\n")
+    (tmp_path / "parco.yaml").write_text("name: test-repo\n", encoding="utf-8")
     (tmp_path / "categories").mkdir()
     (tmp_path / "categories" / "shows.yaml").write_text("""
 name: shows
@@ -416,8 +416,8 @@ fields:
   - {name: country, glossary: country}
   - {name: start_date, type: date}
   - {name: end_date, type: date}
-""")
-    (tmp_path / "vocab.yaml").write_text("{}\n")
+""", encoding="utf-8")
+    (tmp_path / "vocab.yaml").write_text("{}\n", encoding="utf-8")
     (tmp_path / "views.yaml").write_text("""
 shows:
   source: shows
@@ -435,7 +435,7 @@ performances:
   fields:
     name: "Live: {title}"
     date: start_date
-""")
+""", encoding="utf-8")
     (tmp_path / "entries").mkdir()
     (tmp_path / "entries" / "translations.csv").write_text(
         "id,category,en,fr\nGermany,country,Germany,Allemagne\n", encoding="utf-8",
@@ -472,7 +472,7 @@ def test_list_text_format_follows_language(tmp_path, monkeypatch):
 
 def test_list_text_format_defaults_to_repo_language(tmp_path, monkeypatch):
     repo = _setup_text_repo(tmp_path)
-    (repo / "parco.yaml").write_text("name: test-repo\nlanguage: fr\n")
+    (repo / "parco.yaml").write_text("name: test-repo\nlanguage: fr\n", encoding="utf-8")
     monkeypatch.chdir(repo)
 
     result = runner.invoke(app, ["list", "shows", "--format", "text", "--search", "Glow"])
@@ -535,7 +535,7 @@ publications:
   fields:
     name: "{zotero_citation}"
     date: "{zotero_date}"
-""")
+""", encoding="utf-8")
     return repo
 
 
@@ -560,7 +560,7 @@ def test_list_markdown_format_keeps_citation_emphasis(tmp_path, monkeypatch):
 
 
 def _setup_table_repo(tmp_path, parco_yaml="name: test-repo\n", list_fields="[title, status]"):
-    (tmp_path / "parco.yaml").write_text(parco_yaml)
+    (tmp_path / "parco.yaml").write_text(parco_yaml, encoding="utf-8")
     (tmp_path / "categories").mkdir()
     (tmp_path / "categories" / "widgets.yaml").write_text(f"""
 name: widgets
@@ -572,10 +572,10 @@ fields:
   - {{name: status, required: true, vocab: widget_status}}
   - {{name: end_date, type: date, precision: year}}
 list_fields: {list_fields}
-""")
-    (tmp_path / "vocab.yaml").write_text("widget_status: [draft, published]\n")
+""", encoding="utf-8")
+    (tmp_path / "vocab.yaml").write_text("widget_status: [draft, published]\n", encoding="utf-8")
     (tmp_path / "entries").mkdir()
-    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n")
+    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n", encoding="utf-8")
     (tmp_path / "entries" / "widgets.csv").write_text(
         "id,title_en,title_fr,status,end_date\n"
         "abc123,First Widget,Premier gadget,draft,2024\n"
@@ -689,7 +689,7 @@ def test_list_order_by_field_is_added_as_column(tmp_path, monkeypatch):
 def test_list_bad_list_fields_does_not_block_text_view(tmp_path, monkeypatch):
     repo = _setup_text_repo(tmp_path)
     schema_path = repo / "categories" / "shows.yaml"
-    schema_path.write_text(schema_path.read_text() + "list_fields: [bogus]\n")
+    schema_path.write_text(schema_path.read_text(encoding="utf-8") + "list_fields: [bogus]\n", encoding="utf-8")
     monkeypatch.chdir(repo)
 
     result = runner.invoke(app, ["list", "shows", "--format", "text"])
@@ -700,7 +700,7 @@ def test_list_bad_list_fields_does_not_block_text_view(tmp_path, monkeypatch):
 def test_list_schema_collision_is_a_clean_config_error(tmp_path, monkeypatch):
     repo = _setup_table_repo(tmp_path)
     schema_path = repo / "categories" / "widgets.yaml"
-    schema_path.write_text(schema_path.read_text().replace("  - {name: status,", "  - {name: title}\n  - {name: status,"))
+    schema_path.write_text(schema_path.read_text(encoding="utf-8").replace("  - {name: status,", "  - {name: title}\n  - {name: status,"), encoding="utf-8")
     monkeypatch.chdir(repo)
 
     result = runner.invoke(app, ["list", "widgets"])

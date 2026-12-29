@@ -34,14 +34,14 @@ def repo(tmp_path, monkeypatch):
     repo = tmp_path / "data"
     (repo / "categories").mkdir(parents=True)
     (repo / "entries").mkdir()
-    (repo / "parco.yaml").write_text("name: test-repo\n")
+    (repo / "parco.yaml").write_text("name: test-repo\n", encoding="utf-8")
     (repo / "categories" / "widgets.yaml").write_text(
         "name: widgets\nhandler: generic\nfields:\n"
-        "  - {name: id, generated: true}\n  - {name: title_en, required: true}\n"
+        "  - {name: id, generated: true}\n  - {name: title_en, required: true}\n", encoding="utf-8"
     )
-    (repo / "vocab.yaml").write_text("widget_status: [draft]\n")
-    (repo / "entries" / "translations.csv").write_text("id,category,en,fr\n")
-    (repo / "entries" / "widgets.csv").write_text("id,title_en\nabc123,First\n")
+    (repo / "vocab.yaml").write_text("widget_status: [draft]\n", encoding="utf-8")
+    (repo / "entries" / "translations.csv").write_text("id,category,en,fr\n", encoding="utf-8")
+    (repo / "entries" / "widgets.csv").write_text("id,title_en\nabc123,First\n", encoding="utf-8")
     _git(repo, "init", "-b", "main")
     _git(repo, "config", "user.email", "test@example.com")
     _git(repo, "config", "user.name", "Test")
