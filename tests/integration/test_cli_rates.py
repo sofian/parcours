@@ -42,7 +42,8 @@ fields:
         (tmp_path / "reference").mkdir()
         (tmp_path / "reference" / "rates.csv").write_text(rates, encoding="utf-8")
     if git:
-        for cmd in (["git", "init", "-q"], ["git", "add", "-A"], ["git", "commit", "-q", "-m", "init"]):
+        for cmd in (["git", "init", "-q"], ["git", "config", "user.email", "test@example.com"],
+                    ["git", "config", "user.name", "Test"], ["git", "add", "-A"], ["git", "commit", "-q", "-m", "init"]):
             subprocess.run(cmd, cwd=tmp_path, check=True, capture_output=True)
     return tmp_path
 
