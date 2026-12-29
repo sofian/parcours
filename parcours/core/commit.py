@@ -42,7 +42,7 @@ def is_junk_file(path: str) -> bool:
 
 def _git_lines(data_dir: Path, *args: str) -> list[str]:
     out = subprocess.run(
-        ["git", *args, "-z"], cwd=data_dir, check=True, capture_output=True, text=True,
+        ["git", *args, "-z"], cwd=data_dir, check=True, capture_output=True, encoding="utf-8",
     ).stdout
     return [p for p in out.split("\0") if p]
 

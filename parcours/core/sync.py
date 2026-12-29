@@ -153,7 +153,7 @@ def select_remotes(remotes: list[Remote], name: str | None) -> list[Remote]:
 def _git(data_dir: Path, *args: str, env: dict | None = None) -> subprocess.CompletedProcess:
     # LC_ALL=C keeps git's messages in English, so they can be recognized.
     return subprocess.run(
-        ["git", *args], cwd=data_dir, capture_output=True, text=True,
+        ["git", *args], cwd=data_dir, capture_output=True, encoding="utf-8", errors="replace",
         env={**os.environ, "LC_ALL": "C", **(env or {})},
     )
 

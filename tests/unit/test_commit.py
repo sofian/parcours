@@ -102,3 +102,15 @@ def test_commit_pending_reports_skipped_files_even_when_nothing_to_commit(tmp_pa
 
     assert result.committed is False
     assert result.skipped == ["notes.csv"]
+
+
+def test_commit_pending_handles_accented_file_names(tmp_path):
+    # Git prints paths in UTF-8 whatever the system's own encoding is.
+    _init_git_repo(tmp_path)
+    (tmp_path / "entries").mkdir()
+    (tmp_path / "entries" / "œuvres-été.csv").write_text("id\n", encoding="utf-8")
+
+    result = commit_pending(tmp_path)
+
+    assert result.committed is True
+    assert result.files == ["entries/œuvres-été.csv"]
