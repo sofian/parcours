@@ -12,7 +12,7 @@ The core and CLI are implemented and tested (`init`, `add`/`edit`/`delete`/`list
 
 ## Planned stack and commands
 
-Python ≥3.11, Typer CLI, DuckDB, pytest, `platformdirs`. Pandoc is an external dependency (DOCX output; CI must install it on all three OSes). Once scaffolded, the spec expects:
+Python ≥3.12, Typer CLI, DuckDB, pytest, `platformdirs`. Pandoc is an external dependency (DOCX output, not built yet; CI will have to install it on all three OSes). Once scaffolded, the spec expects:
 
 ```
 pip install -e ".[dev]"
@@ -20,7 +20,7 @@ pytest tests/ -v
 pytest tests/unit/test_entries.py::test_name   # single test
 ```
 
-CI (GitHub Actions) runs pytest on ubuntu/macos/windows × Python 3.11/3.12, plus `parco lint` against fixture data as a regression check.
+CI (GitHub Actions) runs pytest on ubuntu/macos/windows × Python 3.12/3.14, plus `parco lint`/`list`/`build` on the sample data repo in `tests/fixtures/sample_repo/` (never run a writing command inside it: see `tests/fixtures/README.md`).
 
 ## Architecture: core + thin interfaces
 

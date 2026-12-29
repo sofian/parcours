@@ -182,7 +182,7 @@ parcours/
 
 ## Development
 
-Python 3.11+, Typer, DuckDB, PyYAML, [RenderCV](https://rendercv.com/) (an external CLI, invoked via subprocess — like Pandoc for the planned DOCX output), pytest.
+Python 3.12+, Typer, DuckDB, PyYAML, [RenderCV](https://rendercv.com/) (an external CLI, invoked via subprocess — like Pandoc for the planned DOCX output), pytest.
 
 ```bash
 python3 -m venv venv
@@ -190,7 +190,7 @@ venv/bin/pip install -e ".[dev]"
 venv/bin/pytest tests/ -v
 ```
 
-Tests use fixture data only — never real CV data — and core tests touch no git repo beyond a temp dir except where the module under test *is* git integration (e.g. `init`'s own `git init`). GitHub Actions runs the suite on Linux, macOS and Windows with Python 3.11, 3.12 and 3.14, and checks the sample data repo in [`tests/fixtures/sample_repo/`](tests/fixtures/README.md).
+Tests use fixture data only — never real CV data — and core tests touch no git repo beyond a temp dir except where the module under test *is* git integration (e.g. `init`'s own `git init`). GitHub Actions runs the suite on Linux, macOS and Windows with Python 3.12 and 3.14, and checks the sample data repo in [`tests/fixtures/sample_repo/`](tests/fixtures/README.md).
 
 ## Roadmap
 

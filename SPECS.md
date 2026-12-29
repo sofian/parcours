@@ -2399,10 +2399,12 @@ tooling required, just discipline about the boundary from day one.
   ```
 - **Cross-platform CI via GitHub Actions** (`.github/workflows/tests.yml`):
   `ubuntu-latest` / `macos-latest` / `windows-latest`, each with Python
-  3.11, 3.12 and 3.14, on every push to `main`, every pull request, and
-  on demand. Free on GitHub's public runners, since the code (not the
+  3.12 and 3.14, on every push to `main`, every pull request, and on
+  demand (RenderCV 2.8 needs Python 3.12). Free on GitHub's public runners, since the code (not the
   data) is public. Neither Pandoc nor Typst is installed: tests replace
   the RenderCV call.
+- **Output encoding:** output redirected to a file or another program is
+  always UTF-8, on every platform; a terminal keeps its own encoding.
 - **Cross-platform-specific test worth including:** CSV read/write
   round-tripping and line-ending handling, since this is a common source
   of subtle Windows-vs-Unix bugs that unit tests on Linux alone won't
