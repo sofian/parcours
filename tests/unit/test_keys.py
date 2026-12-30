@@ -43,6 +43,8 @@ def _schema(key="titled", **kwargs):
     ("{start_date:month}", {"start_date": "2024"}, "en", "2024"),
     ("{title:2}-{date:year}", {"title_en": "Absences", "date": ""}, "en", "absences"),
     ("{title:2}-{date:year}", {"title_en": "Absences", "date": None}, "en", "absences"),
+    ("{title:2}", {"title_en": "Đà Nẵng"}, "en", "da-nang"),
+    ("{title:2}", {"title_en": "Þórður Işık"}, "en", "thordur-isik"),
     ("{title:2}", {"title_en": "Светлый"}, "en", "shows"),
     ("{title:2}-{date:year}", {"title_en": "展", "date": "2024"}, "en", "2024"),
     ("{title|event:2}", {"title_en": "展", "event": "Nuit Blanche"}, "en", "nuit-blanche"),

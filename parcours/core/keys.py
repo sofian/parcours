@@ -29,7 +29,7 @@ _SUBTITLE = re.compile(r"\s*:\s|\s[–—-]\s")
 _ELISION = re.compile(r"\b(?:[cdjlmnst]|qu|jusqu|lorsqu|puisqu)'(?=\w)|'s\b")
 _DATE_FILTERS = {"year": re.compile(r"\d{4}"), "month": re.compile(r"\d{4}(?:-\d{2})?")}
 _LETTER_SUFFIX = re.compile(r"-[a-z]{1,2}")
-_LETTERS = str.maketrans({"œ": "oe", "æ": "ae", "ø": "o", "ł": "l", "ß": "ss", "’": "'"})
+_LETTERS = str.maketrans({"œ": "oe", "æ": "ae", "ø": "o", "ł": "l", "ß": "ss", "đ": "d", "ð": "d", "þ": "th", "ı": "i", "’": "'"})
 # "dela" is what is left of "au-delà" once "au" is gone.
 _SMALL_WORDS = frozenset(
     "a an and are as at by for from in into is its of on or than that the these this those to via with "
