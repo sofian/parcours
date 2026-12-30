@@ -26,7 +26,21 @@ from ..core.data import (
     run_select_query,
 )
 from ..core.describe import category_summaries, close_matches, describe_category
-from ..core.entries import CommitFailed, add_entry, delete_entry, edit_entry, fill_missing_ids, is_file_dirty
+from ..core.entries import (
+    AmbiguousKey,
+    CommitFailed,
+    EntryNotFound,
+    InvalidKey,
+    add_entry,
+    check_exists_once,
+    delete_entry,
+    edit_entry,
+    fill_missing_ids,
+    is_file_dirty,
+    key_settings,
+    outdated_keys,
+    rename_entries,
+)
 from ..core.handlers import load_handler
 from ..core.handlers.base import CategoryHandler, HandlerContext
 from ..core.handlers.publications import PublicationsHandler
@@ -42,7 +56,9 @@ from ..core.init import (
     scaffold_repo,
 )
 from ..core.dates import InvalidDateError, inferred_end, inferred_start, parse_partial_date
+from ..core.keys import GIVEN, KeyConfigError, KeySettings, key_after_edit, key_config_errors
 from ..core.lint import ConfigError, run_lint
+from ..core.lookups import references
 from ..core.listing import ALL_FIELDS, UnknownListField, list_cells, list_columns
 from ..core.profiles import load_profile
 from ..core.rates import (
@@ -96,6 +112,8 @@ from .discovery import (
 from .wizard import (
     ask_field_by_name,
     ask_group_fields,
+    ask_key_after_edit,
+    ask_new_key,
     collect_field_values,
     confirm_and_check_duplicates,
     order_rows,
@@ -167,8 +185,10 @@ def _issue_line(issue) -> str:
 
 
 def _run_lint_fix(data_dir: Path, category: str | None) -> None:
+    schemas = _load_schemas_or_exit(data_dir)
+    _key_settings_or_exit(data_dir, *(schema for name, schema in schemas.items() if category in (None, name)))
     try:
-        result = fill_missing_ids(data_dir, _load_schemas_or_exit(data_dir), category)
+        result = fill_missing_ids(data_dir, schemas, category)
     except CommitFailed as exc:
         typer.echo(f"The ids were written but not committed: {exc}")
         raise typer.Exit(code=1)
@@ -241,8 +261,18 @@ def _run_lint_fix_interactive(data_dir: Path, issues: list) -> None:
                 continue
             row = dict(original_row)
             row_changed = False
+            settings = _key_settings_or_exit(data_dir, schema)
+            taken = [r.get("id") for r in existing_rows if r is not original_row]
+            new_key = None
 
             typer.echo(f"\n{category}[{row_id}]: {row_label(schema, row, load_repo_config(data_dir).get('language', 'en'))}")
+
+            try:
+                check_exists_once(schema, existing_rows, row_id)
+            except AmbiguousKey as exc:
+                typer.echo(f"  {exc}")
+                skipped += len(groups[(category, row_id)])
+                continue
 
             for issue in groups[(category, row_id)]:
                 field_spec = schema.get_field(issue.field) if issue.field else None
@@ -300,6 +330,10 @@ def _run_lint_fix_interactive(data_dir: Path, issues: list) -> None:
                 if choice == "s":
                     skipped += 1
                     continue
+                if issue.field == "id":
+                    new_key = ask_new_key(schema, settings, row, taken)
+                    row_changed = True
+                    continue
                 row[issue.field] = ask_field_by_name(schema, vocab, issue.field, row.get(issue.field))
                 row_changed = True
 
@@ -309,9 +343,14 @@ def _run_lint_fix_interactive(data_dir: Path, issues: list) -> None:
                     for name in schema.field_names()
                     if schema.get_field(name) and not schema.get_field(name).generated
                 }
-                if confirm_and_check_duplicates(handlers[category], values, existing_rows, self_id=row_id):
+                # Unlike `edit`, only asks about a key that would change.
+                if new_key is None and key_after_edit(schema, settings, original_row, values, taken) != row_id:
+                    new_key = ask_key_after_edit(schema, settings, original_row, values, taken)
+                if confirm_and_check_duplicates(
+                    handlers[category], values, existing_rows, self_id=row_id, key=new_key
+                ):
                     try:
-                        edit_entry(data_dir, schema, row_id, values)
+                        edit_entry(data_dir, schema, row_id, values, new_id=new_key)
                         fixed += 1
                         rows_by_category[category] = load_category_rows(data_dir, category)
                     except CommitFailed as exc:
@@ -1154,6 +1193,40 @@ def _load_schemas_or_exit(data_dir: Path) -> dict[str, CategorySchema]:
         raise typer.Exit(code=2)
 
 
+def _key_settings_or_exit(data_dir: Path, *schemas: CategorySchema) -> KeySettings:
+    """`parco.yaml`'s key settings, once they and the given categories'
+    key templates are known to work."""
+    try:
+        settings = key_settings(data_dir)
+    except KeyConfigError as exc:
+        typer.echo(f"Config error: {exc}")
+        raise typer.Exit(code=2)
+    errors = [error for schema in schemas for error in key_config_errors(schema, settings)]
+    if errors:
+        for error in errors:
+            typer.echo(f"Config error: {error}")
+        raise typer.Exit(code=2)
+    return settings
+
+
+def _check_exists_once_or_exit(schema: CategorySchema, rows: list[dict], row_id: str) -> None:
+    try:
+        check_exists_once(schema, rows, row_id)
+    except (AmbiguousKey, EntryNotFound) as exc:
+        typer.echo(str(exc))
+        raise typer.Exit(code=1)
+
+
+def _warn_references(data_dir: Path, category: str, old_keys: list[str]) -> None:
+    """Lookups link by text, so renaming an entry leaves them behind."""
+    schemas = _load_schemas_or_exit(data_dir)
+    for old in old_keys:
+        for name, count in references(data_dir, schemas, category, old).items():
+            typer.echo(
+                f"{count} {name} {'entry still refers' if count == 1 else 'entries still refer'} to '{old}'."
+            )
+
+
 def _load_schema_or_exit(data_dir: Path, category: str) -> CategorySchema:
     schemas = _load_schemas_or_exit(data_dir)
     if category not in schemas:
@@ -1281,14 +1354,13 @@ def _parse_prefill_flags(args: list[str]) -> dict[str, str]:
 
 
 def _reject_unknown_fields(schema: CategorySchema, prefill: dict[str, str]) -> None:
-    unknown = [
-        name for name in prefill
-        if schema.get_field(name) is None or schema.get_field(name).generated
-    ]
+    writable = [f.name for f in schema.fields if not f.generated]
+    if schema.key is not None:
+        writable.insert(0, "id")
+    unknown = [name for name in prefill if name not in writable]
     if not unknown:
         return
     typer.echo(f"Unknown or non-writable field(s): {', '.join(unknown)}")
-    writable = [f.name for f in schema.fields if not f.generated]
     for name in unknown:
         suggestions = close_matches(name, writable)
         if suggestions:
@@ -1310,17 +1382,23 @@ def add(
     _reject_unknown_fields(schema, prefill)
 
     vocab, handler = _load_vocab_and_handler_or_exit(data_dir, schema)
+    settings = _key_settings_or_exit(data_dir, schema)
     existing_rows = load_category_rows(data_dir, category)
+    taken = [row.get("id") for row in existing_rows]
 
+    typed_key = prefill.pop("id", None)
+    key = ask_new_key(schema, settings, {}, taken, typed_key) if schema.key == GIVEN else None
     values = collect_field_values(schema, vocab, prefill=prefill)
-    if not confirm_and_check_duplicates(handler, values, existing_rows):
+    if key is None and schema.key is not None:
+        key = ask_new_key(schema, settings, values, taken, typed_key)
+    if not confirm_and_check_duplicates(handler, values, existing_rows, key=key):
         typer.echo("Aborted, nothing written.")
         raise typer.Exit(code=0)
 
     filename = category_csv_path(data_dir, category).relative_to(data_dir).as_posix()
     was_dirty_before = is_file_dirty(data_dir, filename)
     try:
-        row = add_entry(data_dir, schema, values)
+        row = add_entry(data_dir, schema, values, key=key)
     except CommitFailed as exc:
         typer.echo(f"Row written, but the commit failed: {exc}")
         raise typer.Exit(code=1)
@@ -1355,18 +1433,25 @@ def edit(
         typer.echo("Nothing selected.")
         raise typer.Exit(code=0)
 
-    vocab, handler = _load_vocab_and_handler_or_exit(data_dir, schema)
+    _check_exists_once_or_exit(schema, existing_rows, row["id"])
 
-    prefill = {**row, **prefill_flags}
-    values = collect_field_values(schema, vocab, prefill=prefill)
-    if not confirm_and_check_duplicates(handler, values, existing_rows, self_id=row["id"]):
+    vocab, handler = _load_vocab_and_handler_or_exit(data_dir, schema)
+    settings = _key_settings_or_exit(data_dir, schema)
+    taken = [other.get("id") for other in existing_rows if other is not row]
+
+    typed_key = prefill_flags.pop("id", None)
+    key = ask_key_after_edit(schema, settings, row, {}, taken, typed_key) if schema.key == GIVEN else None
+    values = collect_field_values(schema, vocab, prefill={**row, **prefill_flags})
+    if key is None and schema.key is not None:
+        key = ask_key_after_edit(schema, settings, row, values, taken, typed_key)
+    if not confirm_and_check_duplicates(handler, values, existing_rows, self_id=row["id"], key=key):
         typer.echo("Aborted, nothing written.")
         raise typer.Exit(code=0)
 
     filename = category_csv_path(data_dir, category).relative_to(data_dir).as_posix()
     was_dirty_before = is_file_dirty(data_dir, filename)
     try:
-        updated = edit_entry(data_dir, schema, row["id"], values)
+        updated = edit_entry(data_dir, schema, row["id"], values, new_id=key)
     except CommitFailed as exc:
         typer.echo(f"Row written, but the commit failed: {exc}")
         raise typer.Exit(code=1)
@@ -1377,6 +1462,129 @@ def edit(
         )
     else:
         typer.echo(f"Edited {category} entry {updated['id']}.")
+    if updated["id"] != row["id"]:
+        _warn_references(data_dir, category, [row["id"]])
+
+
+def _rename_or_exit(data_dir: Path, schema: CategorySchema, renames: dict[str, str]) -> None:
+    filename = category_csv_path(data_dir, schema.name).relative_to(data_dir).as_posix()
+    was_dirty_before = is_file_dirty(data_dir, filename)
+    try:
+        rename_entries(data_dir, schema, renames)
+    except EntryNotFound as exc:
+        typer.echo(str(exc))
+        [old] = renames
+        suggestions = close_matches(old, [row["id"] for row in load_category_rows(data_dir, schema.name) if row["id"]])
+        if suggestions:
+            typer.echo(f"Did you mean: {', '.join(suggestions)}?")
+        raise typer.Exit(code=1)
+    except (AmbiguousKey, InvalidKey) as exc:
+        typer.echo(str(exc))
+        raise typer.Exit(code=1)
+    except CommitFailed as exc:
+        typer.echo(f"Keys written, but the commit failed: {exc}")
+        raise typer.Exit(code=1)
+
+    if len(renames) == 1:
+        [(old, new)] = renames.items()
+        done = f"Renamed {schema.name} entry {old} to {new}"
+    else:
+        done = f"Renamed {len(renames)} {schema.name} entries"
+    if was_dirty_before:
+        done += f" (not committed — {filename} has other pending changes; run 'parco commit' when ready)"
+    typer.echo(f"{done}.")
+    _warn_references(data_dir, schema.name, list(renames))
+
+
+def _choose_renames(category: str, renames: dict[str, str]) -> tuple[dict[str, str], bool]:
+    """Asks about each key; also says whether the user stopped there."""
+    accepted: dict[str, str] = {}
+    quit_requested = False
+    for old, new in renames.items():
+        choice = ""
+        while choice not in ("y", "n", "q"):
+            choice = typer.prompt(
+                f"{category}: {old} → {new}  [y]es / [n]o / [q]uit", default="y"
+            ).strip().lower()[:1]
+        if choice == "q":
+            quit_requested = True
+            break
+        if choice == "y":
+            accepted[old] = new
+
+    # A new key may count on another entry giving it up.
+    while True:
+        kept = {old.casefold() for old in renames if old not in accepted}
+        blocked = {old: new for old, new in accepted.items() if new.casefold() in kept}
+        if not blocked:
+            return accepted, quit_requested
+        for old, new in blocked.items():
+            typer.echo(f"Kept {old}: '{new}' is still used.")
+            del accepted[old]
+
+
+def _rename_outdated(data_dir: Path, schemas: list[CategorySchema]) -> None:
+    _key_settings_or_exit(data_dir, *schemas)
+    outdated = [(schema, outdated_keys(data_dir, schema)) for schema in schemas]
+    outdated = [(schema, renames) for schema, renames in outdated if renames]
+    if not outdated:
+        typer.echo("All keys match their templates.")
+        return
+
+    for schema, renames in outdated:
+        typer.echo(f"{schema.name}:")
+        for old, new in renames.items():
+            typer.echo(f"  {old} → {new}")
+    choice = ""
+    while choice not in ("a", "o", "q"):
+        choice = typer.prompt("Rename [a]ll / [o]ne by one / [q]uit").strip().lower()[:1]
+    if choice == "q":
+        typer.echo("Nothing renamed.")
+        return
+    for schema, renames in outdated:
+        stop = False
+        if choice == "o":
+            renames, stop = _choose_renames(schema.name, renames)
+        if renames:
+            _rename_or_exit(data_dir, schema, renames)
+        if stop:
+            break
+
+
+@app.command(cls=CategoryHelpCommand, no_args_is_help=True)
+def rename(
+    category: str = typer.Argument(None, help="Category of the entry to rename", autocompletion=complete_category),
+    old: str = typer.Argument(None, help="Its current key"),
+    new: str = typer.Argument(None, help="Its new key"),
+    auto: bool = typer.Option(
+        False, "--auto", help="List every key its templates no longer give, hand-chosen ones included, and offer to fix them"
+    ),
+    all_categories: bool = typer.Option(False, "--all", help="With --auto: every category"),
+):
+    """Change an entry's key, or bring outdated keys in line with their templates."""
+    if auto:
+        problem = (
+            "--auto takes no key: name a category, or use --all" if old is not None
+            else "Name a category or use --all, one of the two" if (category is None) != all_categories
+            else None
+        )
+    elif all_categories:
+        problem = "--all needs --auto"
+    else:
+        problem = "Give a category, the current key and the new one (or --auto)" if new is None else None
+    if problem:
+        typer.echo(problem)
+        raise typer.Exit(code=2)
+
+    data_dir = _find_repo_or_exit()
+    if all_categories:
+        _rename_outdated(data_dir, list(_load_schemas_or_exit(data_dir).values()))
+        return
+    schema = _load_schema_or_exit(data_dir, category)
+    if auto:
+        _rename_outdated(data_dir, [schema])
+    else:
+        _rename_or_exit(data_dir, schema, {old: new})
 
 
 @app.command(cls=CategoryHelpCommand, no_args_is_help=True)
@@ -1397,6 +1605,7 @@ def delete(
         typer.echo("Nothing selected.")
         raise typer.Exit(code=0)
 
+    _check_exists_once_or_exit(schema, existing_rows, row["id"])
     if not typer.confirm(
         f"Delete {category} entry {row['id']}? This cannot be undone via the CLI (git history keeps it)."
     ):
@@ -1509,6 +1718,8 @@ def import_ccv(
     if dry_run:
         return
 
+    schemas = _load_schemas_or_exit(data_dir)
+    _key_settings_or_exit(data_dir, *(schemas[name] for name in {mapped.category for mapped in report.to_write}))
     total = len(report.to_write)
     categories = len({mapped.category for mapped in report.to_write})
     if not typer.confirm(f"\nWrite {total} entries across {categories} categories to your working tree?"):

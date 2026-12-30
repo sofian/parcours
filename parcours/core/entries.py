@@ -63,7 +63,8 @@ def new_id(data_dir: Path, schema: CategorySchema, row: dict, taken: Iterable[st
     return candidate
 
 
-def _check_exists_once(schema: CategorySchema, rows: list[dict], row_id: str) -> None:
+def check_exists_once(schema: CategorySchema, rows: list[dict], row_id: str) -> None:
+    """Raises EntryNotFound or AmbiguousKey unless exactly one row has this id."""
     count = sum(row.get("id") == row_id for row in rows)
     if not count:
         raise EntryNotFound(f"No {schema.name} entry with id '{row_id}'")
@@ -77,7 +78,7 @@ def _with_new_ids(schema: CategorySchema, rows: list[dict], renames: dict[str, s
     """`rows` with every `{old: new}` applied at once, so that keys can
     swap or chain. The only code that changes an existing id."""
     for old in renames:
-        _check_exists_once(schema, rows, old)
+        check_exists_once(schema, rows, old)
     taken = [row.get("id") for row in rows if row.get("id") not in renames]
     for new in renames.values():
         problem = key_problem(new, taken)
@@ -164,7 +165,7 @@ def edit_entry(
 ) -> dict:
     """`new_id` also renames the entry, in the same commit."""
     rows = load_category_rows(data_dir, schema.name)
-    _check_exists_once(schema, rows, row_id)
+    check_exists_once(schema, rows, row_id)
     message = f"Edited {schema.name} entry {row_id}"
     if new_id is not None and new_id != row_id:
         rows = _with_new_ids(schema, rows, {row_id: new_id})
@@ -223,7 +224,7 @@ def outdated_keys(data_dir: Path, schema: CategorySchema) -> dict[str, str]:
 
 def delete_entry(data_dir: Path, schema: CategorySchema, row_id: str) -> None:
     rows = load_category_rows(data_dir, schema.name)
-    _check_exists_once(schema, rows, row_id)
+    check_exists_once(schema, rows, row_id)
 
     filename = category_csv_path(data_dir, schema.name).relative_to(data_dir).as_posix()
     new_rows = [row for row in rows if row.get("id") != row_id]

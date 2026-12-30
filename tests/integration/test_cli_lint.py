@@ -2,6 +2,8 @@ from typer.testing import CliRunner
 
 from parcours.cli.main import app
 
+from key_fixtures import ids_of, key_repo, rows_of
+
 runner = CliRunner()
 
 
@@ -205,3 +207,41 @@ def test_fix_reports_a_file_left_alone_because_it_is_open(tmp_path, monkeypatch)
 
     assert result.exit_code == 1
     assert "widgets.csv is open in another program" in result.stdout
+
+
+def test_fix_interactive_proposes_a_new_key_like_edit(tmp_path, monkeypatch):
+    repo = key_repo(tmp_path, monkeypatch, shows="void-2009,Void,Vide,,Oboro,2009\n")
+    result = runner.invoke(app, ["lint", "--fix-interactive"], input="f\n2\n\ny\n")
+    assert result.exit_code == 0, result.stdout
+    assert "Key: void-2009 → vide-2009" in result.stdout
+    assert rows_of(repo, "shows") == ["vide-2009,Void,Vide,fr,Oboro,2009"]
+
+
+def test_fix_interactive_asks_no_key_when_it_still_fits(tmp_path, monkeypatch):
+    repo = key_repo(tmp_path, monkeypatch, shows="void-2009,Void,Vide,,Oboro,2009\n")
+    result = runner.invoke(app, ["lint", "--fix-interactive"], input="f\n1\ny\n")
+    assert result.exit_code == 0, result.stdout
+    assert rows_of(repo, "shows") == ["void-2009,Void,Vide,en,Oboro,2009"]
+
+
+def test_fix_interactive_asks_for_another_key_when_two_differ_only_by_case(tmp_path, monkeypatch):
+    repo = key_repo(tmp_path, monkeypatch, press="exemple2024,A\nExemple2024,B\n")
+    result = runner.invoke(app, ["lint", "--fix-interactive"], input="f\nexemple2025\ny\n")
+    assert result.exit_code == 0, result.stdout
+    assert ids_of(repo, "press") == ["exemple2024", "exemple2025"]
+
+
+def test_fix_interactive_leaves_a_duplicated_id_to_the_csv(tmp_path, monkeypatch):
+    repo = key_repo(tmp_path, monkeypatch, shows="twice,Void,Vide,,Oboro,2009\ntwice,Vide,,,Avatar,2010\n")
+    result = runner.invoke(app, ["lint", "--fix-interactive"], input="")
+    assert result.exit_code == 0, result.stdout
+    assert "entries/shows.csv" in result.stdout
+    assert ids_of(repo, "shows") == ["twice", "twice"]
+
+
+def test_fix_writes_readable_ids_and_reports_missing_given_keys(tmp_path, monkeypatch):
+    repo = key_repo(tmp_path, monkeypatch, shows=",Absences,,,Oboro,2009\n", press=",A note\n")
+    result = runner.invoke(app, ["lint", "--fix"])
+    assert result.exit_code == 1
+    assert ids_of(repo, "shows") == ["absences-2009"]
+    assert "type its key in entries/press.csv" in result.stdout

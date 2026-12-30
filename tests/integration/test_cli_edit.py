@@ -2,6 +2,8 @@ from typer.testing import CliRunner
 
 from parcours.cli.main import app
 
+from key_fixtures import ids_of, key_repo, last_message, rows_of
+
 runner = CliRunner()
 
 
@@ -107,3 +109,70 @@ def test_edit_picker_survives_unknown_require_one_of_name(tmp_path, monkeypatch)
     monkeypatch.setattr(wizard.typer, "echo", lambda *a, **k: None)
 
     assert wizard.pick_row(schema, [{"id": "abc123", "title_en": "A"}])["id"] == "abc123"
+
+
+# --- Readable keys. `edit` prompts: pick, title_en, title_fr, venue, date, key, review.
+
+_VIDE = "vide-2009,,Vide,,Oboro,2009\n"
+
+
+def _edit(repo, answers, category="shows", search="Oboro"):
+    result = runner.invoke(app, ["edit", category, "--search", search], input=answers)
+    assert result.exit_code == 0, result.stdout
+    return result.stdout
+
+
+def test_edit_offers_the_new_key_and_enter_uses_it(tmp_path, monkeypatch):
+    repo = key_repo(tmp_path, monkeypatch, shows=_VIDE)
+    out = _edit(repo, "1\n\nPlein\n\n\n\ny\n")
+    assert "Key: vide-2009 → plein-2009\n  1. use the new key\n  2. keep the current one\n  3. type another\n" in out
+    assert "id: vide-2009 → plein-2009" in out.split("Review:")[1]
+    assert rows_of(repo, "shows") == ["plein-2009,,Plein,,Oboro,2009"]
+    assert last_message(repo) == "Edited shows entry plein-2009 (was vide-2009)"
+
+
+def test_a_kept_key_is_not_questioned_again(tmp_path, monkeypatch):
+    repo = key_repo(tmp_path, monkeypatch, shows=_VIDE)
+    _edit(repo, "1\n\nPlein\n\n\n2\ny\n")
+    assert ids_of(repo, "shows") == ["vide-2009"]
+    out = _edit(repo, "1\n\nTrop plein\n\n\n\ny\n")
+    assert "Key:" not in out
+    assert "id [vide-2009]" in out
+    assert ids_of(repo, "shows") == ["vide-2009"]
+
+
+def test_edit_can_type_another_key(tmp_path, monkeypatch):
+    repo = key_repo(tmp_path, monkeypatch, shows=_VIDE + "taken,,Autre,,Avatar,2010\n")
+    out = _edit(repo, "1\n\nPlein\n\n\n3\nTaken\nmine\ny\n")
+    assert "'taken' is already used" in out
+    assert ids_of(repo, "shows") == ["mine", "taken"]
+
+
+def test_edit_can_rename_when_nothing_else_changes(tmp_path, monkeypatch):
+    repo = key_repo(tmp_path, monkeypatch, shows=_VIDE)
+    out = _edit(repo, "1\n\n\n\n\nmine\ny\n")
+    assert "id [vide-2009]" in out
+    assert ids_of(repo, "shows") == ["mine"]
+
+
+def test_edit_id_flag_prefills_the_key(tmp_path, monkeypatch):
+    repo = key_repo(tmp_path, monkeypatch, shows=_VIDE)
+    result = runner.invoke(app, ["edit", "shows", "--search", "Oboro", "--id", "mine"], input="1\n\n\n\n\n\ny\n")
+    assert result.exit_code == 0, result.stdout
+    assert ids_of(repo, "shows") == ["mine"]
+
+
+def test_edit_a_given_key_keeps_it_by_default(tmp_path, monkeypatch):
+    repo = key_repo(tmp_path, monkeypatch, press="exemple2024,Old\n")
+    _edit(repo, "1\n\nNew\ny\n", category="press", search="Old")
+    assert rows_of(repo, "press") == ["exemple2024,New"]
+
+
+def test_edit_and_delete_refuse_a_shared_id(tmp_path, monkeypatch):
+    shows = "twice,Absences,,,Oboro,2009\ntwice,Vide,,,Avatar,2010\n"
+    repo = key_repo(tmp_path, monkeypatch, shows=shows)
+    for command in ("edit", "delete"):
+        result = runner.invoke(app, [command, "shows", "--search", "Oboro"], input="1\n")
+        assert result.exit_code == 1
+        assert "share the id 'twice'" in result.stdout
+    assert ids_of(repo, "shows") == ["twice", "twice"]

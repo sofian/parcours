@@ -2,6 +2,8 @@ from typer.testing import CliRunner
 
 from parcours.cli.main import app
 
+from key_fixtures import ids_of, key_repo, last_message, rows_of
+
 runner = CliRunner()
 
 
@@ -128,3 +130,66 @@ def test_add_missing_vocab_file_reports_config_error(tmp_path, monkeypatch):
 
     assert result.exit_code == 2
     assert "Config error" in result.stdout
+
+
+# --- Readable keys: the prompts are title_en, title_fr, [language], venue, date, id, review.
+
+def test_add_proposes_a_key_and_enter_accepts_it(tmp_path, monkeypatch):
+    repo = key_repo(tmp_path, monkeypatch)
+    result = runner.invoke(app, ["add", "shows"], input="\nTable ronde conclusive\nOboro\n2026-03\n\ny\n")
+    assert result.exit_code == 0, result.stdout
+    assert "id [table-ronde-2026]" in result.stdout
+    assert "id: table-ronde-2026" in result.stdout.split("Review:")[1]
+    assert ids_of(repo, "shows") == ["table-ronde-2026"]
+    assert last_message(repo) == "Added shows entry table-ronde-2026"
+
+
+def test_add_explains_a_refused_key_and_asks_again(tmp_path, monkeypatch):
+    repo = key_repo(tmp_path, monkeypatch, shows="my-show,Vide,,,Oboro,2009\n")
+    result = runner.invoke(app, ["add", "shows"], input="Absences\n\nOboro\n2009\nMy-Show\na;b\nother\ny\n")
+    assert result.exit_code == 0, result.stdout
+    assert "'my-show' is already used" in result.stdout
+    assert "no ';'" in result.stdout
+    assert ids_of(repo, "shows") == ["my-show", "other"]
+
+
+def test_add_id_flag_prefills_the_key(tmp_path, monkeypatch):
+    repo = key_repo(tmp_path, monkeypatch)
+    result = runner.invoke(app, ["add", "shows", "--id", "my-key"], input="Absences\n\nOboro\n2009\n\ny\n")
+    assert result.exit_code == 0, result.stdout
+    assert ids_of(repo, "shows") == ["my-key"]
+
+
+def test_add_asks_a_given_key_first_without_default(tmp_path, monkeypatch):
+    repo = key_repo(tmp_path, monkeypatch)
+    result = runner.invoke(app, ["add", "press"], input="exemple2024\nA note\ny\n")
+    assert result.exit_code == 0, result.stdout
+    assert result.stdout.index("id:") < result.stdout.index("note")
+    assert rows_of(repo, "press") == ["exemple2024,A note"]
+
+
+def test_add_asks_the_language_only_for_two_different_titles(tmp_path, monkeypatch):
+    repo = key_repo(tmp_path, monkeypatch)
+    result = runner.invoke(app, ["add", "shows"], input="Void\nVide\n2\nOboro\n2009\n\ny\n")
+    assert result.exit_code == 0, result.stdout
+    assert rows_of(repo, "shows") == ["vide-2009,Void,Vide,fr,Oboro,2009"]
+    result = runner.invoke(app, ["add", "shows"], input="Void\nVoid\nOboro\n2010\n\ny\n")
+    assert result.exit_code == 0, result.stdout
+    assert "language:\n" not in result.stdout.split("Review:")[0]
+
+
+def test_add_without_key_templates_asks_no_key(tmp_path, monkeypatch):
+    repo = key_repo(tmp_path, monkeypatch)
+    result = runner.invoke(app, ["add", "tools"], input="Drill\ny\n")
+    assert result.exit_code == 0, result.stdout
+    assert "id" not in result.stdout.split("Review:")[0]
+    assert len(ids_of(repo, "tools")[0]) == 6
+    assert runner.invoke(app, ["add", "tools", "--id", "x"]).exit_code == 2
+
+
+def test_add_reports_a_broken_key_template(tmp_path, monkeypatch):
+    repo = key_repo(tmp_path, monkeypatch, config="keys: {rename: maybe}")
+    result = runner.invoke(app, ["add", "shows"])
+    assert result.exit_code == 2
+    assert "Config error" in result.stdout and "maybe" in result.stdout
+    assert ids_of(repo, "shows") == []

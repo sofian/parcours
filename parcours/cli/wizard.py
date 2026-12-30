@@ -10,6 +10,7 @@ import typer
 
 from ..core.describe import UNSEARCHED_FIELDS
 from ..core.dates import InvalidDateError, date_format_hint, date_input_problem, parse_partial_date
+from ..core.keys import GIVEN, KeySettings, key_after_edit, key_problem, propose_key, unresolved_language
 from ..core.listing import known_list_names, list_cells, list_columns
 from ..core.schema import CategorySchema, FieldSpec
 from .table import render_table, terminal_width
@@ -157,6 +158,13 @@ def collect_field_values(
             values[field.name] = ""
             continue
 
+        # The original language only matters when two titles could disagree.
+        current = prefill.get(field.name) or ""
+        if field.language_of and (not current or current in vocab.get(field.vocab, [])):
+            if not unresolved_language(schema, {**prefill, **values, field.name: ""}):
+                values[field.name] = current
+                continue
+
         values[field.name] = _ask_field(
             field, vocab, prefill.get(field.name), required=field.is_required({**prefill, **values})
         )
@@ -164,19 +172,76 @@ def collect_field_values(
     return values
 
 
+def _ask_key(taken: list[str], default: str | None) -> str:
+    while True:
+        key = typer.prompt("id", default=default, show_default=bool(default)).strip()
+        problem = key_problem(key, taken)
+        if problem is None:
+            return key
+        typer.echo(problem)
+
+
+def ask_new_key(
+    schema: CategorySchema, settings: KeySettings, values: dict, taken: list[str], prefill: str | None = None
+) -> str:
+    """The `id` prompt of a new entry, filled with the templates' key (or
+    `prefill`). A `given` key has no default."""
+    if prefill:
+        problem = key_problem(prefill, taken)
+        if problem is None:
+            return _ask_key(taken, prefill)
+        typer.echo(problem)
+    default = propose_key(schema, settings, values, taken) if schema.key not in (None, GIVEN) else None
+    return _ask_key(taken, default)
+
+
+def ask_key_after_edit(
+    schema: CategorySchema, settings: KeySettings, old_row: dict, values: dict, taken: list[str],
+    prefill: str | None = None,
+) -> str:
+    """The key of an edited entry. `taken` leaves out its own. When its key
+    no longer fits, the new one is only offered: keeping the old one makes
+    it a chosen key, which later edits leave alone."""
+    current = old_row.get("id") or ""
+    if prefill or not current.strip():
+        return ask_new_key(schema, settings, values, taken, prefill)
+    proposed = key_after_edit(schema, settings, old_row, values, taken)
+    if proposed == current:
+        return _ask_key(taken, current)
+
+    typer.echo(f"Key: {current} → {proposed}")
+    typer.echo("  1. use the new key")
+    typer.echo("  2. keep the current one")
+    typer.echo("  3. type another")
+    while True:
+        choice = typer.prompt("Choice", default="1").strip()
+        if choice == "1":
+            return proposed
+        if choice == "2":
+            return current
+        if choice == "3":
+            return _ask_key(taken, None)
+        typer.echo("Not a valid choice.")
+
+
 def confirm_and_check_duplicates(
-    handler, values: dict[str, str], existing_rows: list[dict], self_id: str | None = None
+    handler, values: dict[str, str], existing_rows: list[dict], self_id: str | None = None, key: str | None = None
 ) -> bool:
     """Show the confirm-before-write screen, then run the category
-    handler's dedup check. Returns True if the write should proceed."""
+    handler's dedup check. Returns True if the write should proceed.
+    `self_id` is the edited entry's id, `key` the one it will have."""
     typer.echo("\nReview:")
+    if key is not None:
+        typer.echo(f"  id: {key}" if self_id in (None, key) else f"  id: {self_id} → {key}")
     for name, value in values.items():
         typer.echo(f"  {name}: {value or '(skip)'}")
 
     if not typer.confirm("Write this entry?"):
         return False
 
-    candidate = {"id": self_id or "", **values}
+    candidate = {"id": key or self_id or "", **values}
+    if self_id is not None:
+        existing_rows = [row for row in existing_rows if row.get("id") != self_id]
     matches = handler.find_matches(candidate, existing_rows)
 
     for match in matches:
