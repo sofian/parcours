@@ -43,7 +43,7 @@ that later slices can test their migrations on.
 
 ## Phase 1: lighter data by hand
 
-### 1. Readable keys (`defined`)
+### 1. Readable keys (`in progress`)
 
 Replace the random six-character ids with keys a person can read and
 type, in the spirit of BibTeX citekeys (`2019-ars-electronica`).
