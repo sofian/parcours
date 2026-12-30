@@ -39,6 +39,9 @@ class FieldSpec:
     # `titles_in: artworks` — a `;`-separated list of titles from another
     # category. A soft link: lint warns on a title it can't find there.
     titles_in: str | None = None
+    # `language_of: title` — holds the language `title` was first written
+    # in, when the row has it in both (see SPECS.md, "Keys").
+    language_of: str | None = None
 
     def is_required(self, entry: dict) -> bool:
         if not self.required:
@@ -83,6 +86,8 @@ class CategorySchema:
     require_one_of: list[list[str]] = field(default_factory=list)
     list_fields: list[str] = field(default_factory=list)   # default `parco list` columns, in order (id is implicit)
     lookups: list[Lookup] = field(default_factory=list)
+    key: str | list[str] | None = None   # template(s) for `id`, or "given"; None = random ids (see core/keys.py)
+    key_rename: str | None = None        # auto / manual, overriding parco.yaml's `keys.rename`
 
     def field_names(self) -> list[str]:
         return [f.name for f in self.fields]
@@ -100,6 +105,11 @@ class CategorySchema:
             if f.name == name:
                 return f
         return None
+
+    def language_field(self) -> FieldSpec | None:
+        """The field saying which language the entry's title was first
+        written in, if the category has one."""
+        return next((f for f in self.fields if f.language_of), None)
 
     def date_ranges(self) -> list[tuple[str, str]]:
         """(start, end) field name pairs: each `*end_date` date field with
@@ -154,6 +164,9 @@ def load_category_schema(path: Path) -> CategorySchema:
             raise SchemaError(
                 f"{raw['name']}: field '{name}' collides with bilingual pair {name}_en/{name}_fr"
             )
+    for f in fields:
+        if f.language_of and not {f"{f.language_of}_en", f"{f.language_of}_fr"} <= names:
+            raise SchemaError(f"{raw['name']}: field '{f.name}' is the language of unknown bilingual field '{f.language_of}'")
     lookups = [_load_lookup(raw["name"], entry, names) for entry in raw.get("lookups", [])]
     lookup_names = [lookup.name for lookup in lookups]
     for name in sorted({n for n in lookup_names if lookup_names.count(n) > 1}):
@@ -167,6 +180,8 @@ def load_category_schema(path: Path) -> CategorySchema:
         require_one_of=raw.get("require_one_of", []),
         list_fields=raw.get("list_fields", []),
         lookups=lookups,
+        key=raw.get("key"),
+        key_rename=raw.get("key_rename"),
     )
 
 

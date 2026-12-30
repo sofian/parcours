@@ -231,3 +231,35 @@ def test_schema_rejects_two_lookups_with_the_same_name(tmp_path):
     lookup = "  - {name: funder_type, table: organizations, match: funder, field: type}\n"
     with pytest.raises(SchemaError, match="funder_type"):
         load_category_schema(_write_grants_schema(tmp_path, lookup + lookup))
+
+
+def test_key_settings_and_language_field_load(tmp_path):
+    schema = load_category_schema(_write(tmp_path / "shows.yaml", """
+name: shows
+key: [titled, "{title:3}"]
+key_rename: manual
+fields:
+  - {name: id, generated: true}
+  - {name: title_en}
+  - {name: title_fr}
+  - {name: language, vocab: language, language_of: title}
+"""))
+    assert schema.key == ["titled", "{title:3}"]
+    assert schema.key_rename == "manual"
+    assert schema.language_field().name == "language"
+
+
+def test_key_settings_default_to_none(tmp_path):
+    schema = load_category_schema(_write(tmp_path / "shows.yaml", "name: shows\nfields: [{name: id}]\n"))
+    assert (schema.key, schema.key_rename, schema.language_field()) == (None, None, None)
+
+
+def test_language_of_unknown_title_is_rejected(tmp_path):
+    with pytest.raises(SchemaError, match="name"):
+        load_category_schema(_write(tmp_path / "shows.yaml", """
+name: shows
+fields:
+  - {name: title_en}
+  - {name: title_fr}
+  - {name: language, language_of: name}
+"""))

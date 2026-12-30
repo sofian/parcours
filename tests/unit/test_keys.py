@@ -1,0 +1,120 @@
+import pytest
+
+from parcours.core.keys import (
+    KeyConfigError, KeySettings, key_config_errors, key_templates, load_key_settings, render_key, row_language,
+)
+from parcours.core.schema import CategorySchema, FieldSpec
+
+FIELDS = [
+    "title_en", "title_fr", "event", "venue", "organization", "detail_en", "detail_fr", "name",
+    "course_label", "start_date", "date",
+]
+
+
+def _schema(key="titled", **kwargs):
+    fields = [FieldSpec("id", generated=True), *(FieldSpec(name) for name in FIELDS)]
+    fields.append(FieldSpec("language", vocab="language", language_of="title"))
+    return CategorySchema(name="shows", key=key, fields=fields, **kwargs)
+
+
+@pytest.mark.parametrize("template, row, language, expected", [
+    ("{title:2}-{start_date:year}", {"title_fr": "Table ronde conclusive", "start_date": "2026-03-27"}, "fr",
+     "table-ronde-2026"),
+    ("{title:2}", {"title_en": "Super-Objects: A More-Than-Human Approach"}, "en", "super-objects"),
+    ("{title:2}", {"title_fr": "Points de fusion – recherche"}, "fr", "points-fusion"),
+    ("{title:2}", {"title_fr": "Fusion : une recherche"}, "fr", "fusion"),
+    ("{title:2}", {"title_fr": "L'été à l'œuvre"}, "fr", "ete-oeuvre"),
+    ("{title:2}", {"title_fr": "Au-delà de l’humain"}, "fr", "humain"),
+    ("{title:2}", {"title_en": "Trace L"}, "en", "trace-l"),
+    ("{title:2}", {"title_en": "The Of"}, "en", "the-of"),
+    ("{title:2}", {"title_en": "AGENCY·IES meetings"}, "en", "agency-ies"),
+    ("{title|event|venue:2}-{event|venue:2}", {"event": "Nuit Blanche", "venue": "Galerie Modèle"}, "en",
+     "nuit-blanche-galerie-modele"),
+    ("{organization:2}-{detail:2}", {"organization": "Hexagram", "detail_en": "Executive committee, Hexagram"}, "en",
+     "hexagram-executive-committee"),
+    ("{organization:2}-{detail:3}", {"organization": "Hexagram", "detail_en": "Hexagram committee chair"}, "en",
+     "hexagram-committee-chair"),
+    ("{name:last}", {"name": "Exemple, Ada"}, "en", "exemple"),
+    ("{name:last}", {"name": "Ada Exemple"}, "en", "exemple"),
+    ("{course_label}-{start_date:month}", {"course_label": "EDM1000", "start_date": "2024-09-03"}, "en",
+     "edm1000-2024-09"),
+    ("{start_date:month}", {"start_date": "2024"}, "en", "2024"),
+    ("{title:2}-{date:year}", {"title_en": "Absences", "date": ""}, "en", "absences"),
+    ("{title:2}-{date:year}", {"title_en": "Absences", "date": None}, "en", "absences"),
+    ("{title:2}", {"title_en": "Светлый"}, "en", "shows"),
+    ("{title:2}-{date:year}", {"title_en": "展", "date": "2024"}, "en", "2024"),
+    ("{title|event:2}", {"title_en": "展", "event": "Nuit Blanche"}, "en", "nuit-blanche"),
+    ("{title:2}", {"title_en": "Absences", "title_fr": "Vides"}, "fr", "vides"),
+])
+def test_render_key(template, row, language, expected):
+    assert render_key(template, row, _schema(), language) == expected
+
+
+def test_language_comes_from_the_row_then_settings():
+    schema, settings = _schema("{title:2}"), KeySettings(language="en")
+    both = {"title_en": "Absences", "title_fr": "Vides"}
+    assert row_language(schema, settings, {**both, "language": "fr"}) == "fr"
+    assert row_language(schema, settings, {**both, "language": ""}) == "en"
+    assert row_language(schema, KeySettings(language="fr"), both) == "fr"
+    assert render_key("{title:2}", {"title_fr": "Vides"}, schema, "en") == "vides"
+
+
+def test_missing_keys_section_uses_defaults():
+    for config in ({}, {"keys": None}):
+        settings = load_key_settings(config)
+        assert (settings.language, settings.rename) == ("en", "auto")
+        assert len(settings.templates["titled"]) == 2
+
+
+def test_own_templates_add_to_the_shipped_ones():
+    settings = load_key_settings({"keys": {"templates": {"short": "{title:1}"}}})
+    assert settings.templates["short"] == ["{title:1}"]
+    assert "titled" in settings.templates
+
+
+@pytest.mark.parametrize("keys, problem", [
+    (3, "keys"),
+    ({"rename": "maybe"}, "maybe"),
+    ({"language": "de"}, "de"),
+    ({"language": ["en"]}, "language"),
+    ({"templates": {"titled": 3}}, "titled"),
+    ({"templates": {"titled": ["{title}", 3]}}, "titled"),
+    ({"templates": {"titled": []}}, "titled"),
+    ({"templates": "titled"}, "templates"),
+    ({"langage": "fr"}, "langage"),
+])
+def test_malformed_keys_section_is_a_config_error(keys, problem):
+    with pytest.raises(KeyConfigError, match=problem):
+        load_key_settings({"keys": keys})
+
+
+def test_key_templates_mixes_shared_names_and_templates():
+    settings = KeySettings(templates={"titled": ["{title:2}", "{title:3}"]})
+    assert key_templates(_schema("titled"), settings) == ["{title:2}", "{title:3}"]
+    assert key_templates(_schema(["titled", "{event}"]), settings) == ["{title:2}", "{title:3}", "{event}"]
+    assert key_templates(_schema("given"), settings) == []
+    assert key_templates(_schema(None), settings) == []
+
+
+@pytest.mark.parametrize("key, rename, problem", [
+    ("nope", None, "nope"),
+    ("{nope}", None, "nope"),
+    ("{title:foo}", None, "foo"),
+    ("{title:0}", None, "0"),
+    ("{title", None, "{title"),
+    (3, None, "3"),
+    ([], None, "key"),
+    ("titled", "x", "key_rename"),
+])
+def test_key_config_errors_name_the_problem(key, rename, problem):
+    schema = _schema(key, key_rename=rename)
+    errors = key_config_errors(schema, KeySettings())
+    assert len(errors) == 1 and problem in errors[0]
+    if rename is None:
+        with pytest.raises(KeyConfigError, match="shows"):
+            key_templates(schema, KeySettings())
+
+
+@pytest.mark.parametrize("key", ["titled", "given", None, "{title:2}-{start_date:year}"])
+def test_valid_keys_have_no_config_error(key):
+    assert key_config_errors(_schema(key, key_rename="manual"), KeySettings()) == []
