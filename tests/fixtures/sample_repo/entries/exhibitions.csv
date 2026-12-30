@@ -1,4 +1,4 @@
-id,weight,title_en,title_fr,event,venue,city,country,curator,start_date,end_date,format,artworks,comment
-cdf58e,,Quiet Machines,,Festival Światło,Muzeum Przykład,Łódź,Poland,Maria Wzór,2023-10-05,2023-11-12,exhibition,Slow Tide; Echo Garden,
-bd2a0d,,,Marées,,Galerie Modèle,Montreal,Canada,,2022-03,2022-04,exhibition,Slow Tide,
-c0b783,,Garden Night,Nuit au jardin,Sample Nights,,Online,,,2024,2024,performance,Echo Garden,
+id,weight,title_en,title_fr,language,event,venue,city,country,curator,start_date,end_date,format,artworks,comment
+quiet-machines-2023,,Quiet Machines,,,Festival Światło,Muzeum Przykład,Łódź,Poland,Maria Wzór,2023-10-05,2023-11-12,exhibition,Slow Tide; Echo Garden,
+marees-2022,,,Marées,,,Galerie Modèle,Montreal,Canada,,2022-03,2022-04,exhibition,Slow Tide,
+garden-night-2024,,Garden Night,Nuit au jardin,en,Sample Nights,,Online,,,2024,2024,performance,Echo Garden,

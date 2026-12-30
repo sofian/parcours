@@ -1,10 +1,12 @@
 name: curatorship
 handler: generic
+key: titled                        # a shared template, in parco.yaml
 fields:
-  - {name: id,           generated: true}                          # cur-2026-004
+  - {name: id,           generated: true}
   - {name: weight,       type: int}                                # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: title_en}
   - {name: title_fr}
+  - {name: language, vocab: language, language_of: title}   # the original's, when the two titles differ; the key uses it
   - {name: event, glossary: organization}
   - {name: venue, glossary: organization}
   - {name: city,         required: true, glossary: city}

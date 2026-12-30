@@ -1,7 +1,7 @@
-"""The `publications` handler: citekey resolution against a Zotero/Better
-BibTeX CSL-JSON export, required-and-must-resolve citekey validation, and
-DOI+fuzzy-title dedup (see SPECS.md, "publications (handler:
-publications)")."""
+"""The `publications` handler, for categories whose `id` is a citekey:
+resolution against a Zotero/Better BibTeX CSL-JSON export, must-resolve
+validation, and DOI+fuzzy-title dedup (see SPECS.md, "publications
+(handler: publications)")."""
 
 import json
 import re
@@ -44,7 +44,7 @@ class PublicationsHandler(CategoryHandler):
         derived = super().derive(row)
         if "type" not in self.derived_fields():
             return derived
-        record = self.resolve(row.get("citekey") or "")
+        record = self.resolve(row.get("id") or "")
         csl_type = (record or {}).get("type")
         if not csl_type:
             return derived
@@ -58,18 +58,18 @@ class PublicationsHandler(CategoryHandler):
         return sorted(set(self.schema.options["type_map"].values()))
 
     def validate(self, entry: dict) -> list[LintIssue]:
-        citekey = entry.get("citekey") or ""
+        citekey = entry.get("id") or ""
         if not citekey:
             return []
         record = self.resolve(citekey)
         if record is None:
             return [LintIssue(
-                self.schema.name, entry.get("id"), "citekey",
+                self.schema.name, citekey, "id",
                 f"citekey '{citekey}' does not resolve in the citation export",
             )]
         if not record.get("issued"):
             return [LintIssue(
-                self.schema.name, entry.get("id"), "citekey",
+                self.schema.name, citekey, "id",
                 f"citekey '{citekey}' has no date in the citation export",
                 severity="warning",
             )]
@@ -77,18 +77,15 @@ class PublicationsHandler(CategoryHandler):
 
     def find_matches(self, entry: dict, existing: list[dict]) -> list[Match]:
         matches = []
-        entry_record = self.resolve(entry.get("citekey", ""))
+        entry_record = self.resolve(entry.get("id") or "")
         entry_doi = (entry_record or {}).get("DOI")
 
         for existing_row in existing:
-            if existing_row.get("id") == entry.get("id"):
-                continue
-
-            if entry.get("citekey") and entry.get("citekey") == existing_row.get("citekey"):
+            if entry.get("id") and entry.get("id") == existing_row.get("id"):
                 matches.append(Match(existing_row["id"], "duplicate", "Same citekey"))
                 continue
 
-            existing_record = self.resolve(existing_row.get("citekey", ""))
+            existing_record = self.resolve(existing_row.get("id") or "")
             existing_doi = (existing_record or {}).get("DOI")
             if entry_doi and existing_doi and entry_doi == existing_doi:
                 matches.append(Match(existing_row["id"], "duplicate", "Same DOI"))

@@ -176,3 +176,14 @@ def test_edit_and_delete_refuse_a_shared_id(tmp_path, monkeypatch):
         assert result.exit_code == 1
         assert "share the id 'twice'" in result.stdout
     assert ids_of(repo, "shows") == ["twice", "twice"]
+
+
+def test_edit_does_not_report_a_publication_as_its_own_duplicate(tmp_path, monkeypatch):
+    repo = key_repo(tmp_path, monkeypatch, press="exemple2024,Old\n")
+    path = repo / "categories" / "press.yaml"
+    path.write_text(
+        path.read_text(encoding="utf-8") + "handler: publications\noptions: {json: library.json}\n", encoding="utf-8")
+    (repo / "library.json").write_text('[{"id": "exemple2024", "DOI": "10.1/x"}]', encoding="utf-8")
+    out = _edit(repo, "1\n\nNew\ny\n", category="press", search="Old")
+    assert "duplicates" not in out
+    assert rows_of(repo, "press") == ["exemple2024,New"]

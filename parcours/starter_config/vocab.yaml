@@ -1,3 +1,5 @@
+language: [en, fr]                                                            # the language a title was first written in
+
 publication_status: [submitted, under-review, accepted, in-press, published]
 publication_type: [journal-article, conference-paper, book, book-chapter, report, thesis, magazine-entry, online-resource]
 

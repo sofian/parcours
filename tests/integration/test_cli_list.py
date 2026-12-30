@@ -202,7 +202,6 @@ options:
   json: reference/library.json
 fields:
   - {name: id, generated: true}
-  - {name: citekey, required: true}
 """, encoding="utf-8")
     (tmp_path / "categories" / "widgets.yaml").write_text("""
 name: widgets
@@ -216,7 +215,7 @@ fields:
     (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n", encoding="utf-8")
     (tmp_path / "entries" / "widgets.csv").write_text("id,title_en\nw1,A Widget\n", encoding="utf-8")
     (tmp_path / "entries" / "publications.csv").write_text(
-        "id,citekey\np1,doe2024widgets\np2,nonexistent-key\n", encoding="utf-8"
+        "id\ndoe2024widgets\nnonexistent-key\n", encoding="utf-8"
     )
     (tmp_path / "reference").mkdir()
     (tmp_path / "reference" / "library.json").write_text("""[
@@ -306,7 +305,7 @@ def test_list_format_citation_handles_duplicate_citekeys_without_crashing(tmp_pa
     monkeypatch.chdir(repo)
     # A second row citing the SAME resolvable citekey as an existing row.
     with open(repo / "entries" / "publications.csv", "a", encoding="utf-8") as fh:
-        fh.write("p3,doe2024widgets\n")
+        fh.write("doe2024widgets\n")
 
     result = runner.invoke(app, ["list", "publications", "--format", "citation"])
 
@@ -321,7 +320,7 @@ def test_list_format_citation_blank_citekey_does_not_print_the_word_none(tmp_pat
     repo = _setup_publications_repo(tmp_path)
     monkeypatch.chdir(repo)
     with open(repo / "entries" / "publications.csv", "a", encoding="utf-8") as fh:
-        fh.write("p4,\n")
+        fh.write('""\n')
 
     result = runner.invoke(app, ["list", "publications", "--format", "citation"])
 

@@ -1,7 +1,10 @@
 name: residencies
 handler: generic
+key:                               # tried in order; the next one when the key is taken
+  - "{organization:2}-{start_date:year}"
+  - "{organization:2}-{start_date:month}"
 fields:
-  - {name: id,           generated: true}                       # res-2026-004
+  - {name: id,           generated: true}
   - {name: weight,       type: int}                             # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: organization, required: true, glossary: organization}  # free text — e.g. "Hexagram", "LABoral"
   - {name: city,         required: true, glossary: city}

@@ -36,7 +36,6 @@ options:
   type_map: {article-journal: journal-article}
 fields:
   - {name: id, generated: true}
-  - {name: citekey, required: true}
 """, encoding="utf-8")
     (tmp_path / "vocab.yaml").write_text("grant_status: [awarded, declined, pending]\n", encoding="utf-8")
     (tmp_path / "reference").mkdir()

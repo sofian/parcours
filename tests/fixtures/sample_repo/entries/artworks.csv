@@ -1,4 +1,4 @@
-id,weight,title_en,title_fr,short_title,series,role,status,date,description_en,description_fr,co_authors,collaborators,url,comment
-4ce94a,,Slow Tide,Marée lente,,,author,completed,2021,Kinetic installation driven by tide tables.,Installation cinétique pilotée par des tables de marée.,,,https://example.org/slow-tide,
-c22207,,Echo Garden,,Echo,Gardens,author,completed,2023-05,,,"Fictif, Jean","Sample, Rosa; Testa, Nino",,
-51d023,,,Sans horizon,,,collaborator,in-progress,,,,,,,
+id,weight,title_en,title_fr,language,short_title,series,role,status,date,description_en,description_fr,co_authors,collaborators,url,comment
+slow-tide-2021,,Slow Tide,Marée lente,en,,,author,completed,2021,Kinetic installation driven by tide tables.,Installation cinétique pilotée par des tables de marée.,,,https://example.org/slow-tide,
+echo-2023,,Echo Garden,,,Echo,Gardens,author,completed,2023-05,,,"Fictif, Jean","Sample, Rosa; Testa, Nino",,
+sans-horizon,,,Sans horizon,,,,collaborator,in-progress,,,,,,,

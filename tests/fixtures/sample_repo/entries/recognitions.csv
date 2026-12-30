@@ -1,3 +1,3 @@
 id,weight,recognition_type,name_en,name_fr,organization,role,date,end_date,amount,currency,description_en,description_fr,comment
-197573,,prize,Sample Prize,Prix Exemple,Sample Nights,recipient,2023-11,,2000,CAD,,,
-d0622a,,distinction,,Mention du jury,Baltic Media Fund,recipient,2021-05-20,,,,,,
+sample-prize-2023,,prize,Sample Prize,Prix Exemple,Sample Nights,recipient,2023-11,,2000,CAD,,,
+mention-jury-2021,,distinction,,Mention du jury,Baltic Media Fund,recipient,2021-05-20,,,,,,

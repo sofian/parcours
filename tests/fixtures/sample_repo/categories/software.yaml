@@ -1,7 +1,8 @@
 name: software
 handler: generic
+key: "{title:2}-{start_date:year}"
 fields:
-  - {name: id,             generated: true}                       # sw-2026-004
+  - {name: id,             generated: true}
   - {name: weight,         type: int}                             # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: role,           required: true, vocab: software_role}   # lead-developer / co-developer / developer / contributor
   - {name: title,          required: true}                         # project name, e.g. "Plaquette" — a proper noun, no translation

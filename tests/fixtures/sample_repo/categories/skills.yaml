@@ -1,7 +1,10 @@
 name: skills
 handler: generic
+key:                               # tried in order; the next one when the key is taken
+  - "{name:2}"
+  - "{name:2}-{category}"
 fields:
-  - {name: id,        generated: true}                        # skill-2026-004
+  - {name: id,        generated: true}
   - {name: weight,    type: int}                              # optional; higher = appears earlier — the ordering mechanism here, since skills have no dates at all
   - {name: category,  required: true, vocab: skill_category}   # expertise / programming / framework / platform / software / spoken-language / other
   - {name: name_en}                                             # untranslated technical terms just go here, name_fr left blank

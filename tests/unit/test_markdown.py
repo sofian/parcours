@@ -114,13 +114,12 @@ handler: publications
 options: {json: library.json}
 fields:
   - {name: id, generated: true}
-  - {name: citekey, required: true}
 """, encoding="utf-8")
     (repo / "library.json").write_text(json.dumps([
         {"id": "doe2024", "type": "article-journal", "title": "On Widgets", "DOI": "10.1/x",
          "author": [{"given": "Jane", "family": "Doe"}], "issued": {"date-parts": [[2024]]}},
     ]), encoding="utf-8")
-    (repo / "entries" / "publications.csv").write_text("id,citekey\np1,doe2024\np2,gone\n", encoding="utf-8")
+    (repo / "entries" / "publications.csv").write_text("id\ndoe2024\ngone\n", encoding="utf-8")
     with open(repo / "views.yaml", "a", encoding="utf-8") as fh:
         fh.write("publications:\n  source: publications\n  entry_type: NormalEntry\n"
                  '  fields: {name: "{zotero_citation}", date: "{zotero_date}"}\n')

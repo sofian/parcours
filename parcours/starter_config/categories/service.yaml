@@ -1,7 +1,10 @@
 name: service
 handler: generic
+key:                               # tried in order; the next one when the key is taken
+  - "{organization:2}-{detail|role:2}-{start_date:year}"
+  - "{organization:2}-{detail|role:2}-{start_date:month}"
 fields:
-  - {name: id,           generated: true}                       # svc-2026-004
+  - {name: id,           generated: true}
   - {name: weight,       type: int}                             # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: type,         required: true, vocab: service_type}   # graduate-examination / funding-review / manuscript-review / volunteer / membership / committee / program-development
   - {name: role,         required: true, glossary: role}        # free text — CCV's own Role field is a controlled list for some

@@ -1,7 +1,8 @@
 name: education
 handler: generic
+key: "{organization:2}-{degree_type}-{start_date:year}"
 fields:
-  - {name: id,                generated: true}                       # edu-2026-004
+  - {name: id,                generated: true}
   - {name: weight,            type: int}                             # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: degree_type,       required: true, vocab: degree_type}     # bachelors / bachelors-honours / masters / doctorate / postdoc — shared vocab with students
   - {name: degree_name_en,    required: true}

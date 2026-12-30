@@ -1043,7 +1043,6 @@ def _add_publications_category(data_dir):
         fields:
           - {name: id, generated: true}
           - {name: weight, type: int}
-          - {name: citekey, required: true}
           - {name: status, required: true}
           - {name: selection, vocab: selection}
           - {name: featured, type: bool}
@@ -1051,7 +1050,7 @@ def _add_publications_category(data_dir):
           - {name: note_fr}
     """), encoding="utf-8")
     (data_dir / "entries" / "publications.csv").write_text(
-        "id,weight,citekey,status,selection,featured,note_en,note_fr\n",
+        "id,weight,status,selection,featured,note_en,note_fr\n",
         encoding="utf-8",
     )
     reference_dir = data_dir / "reference"
@@ -1088,7 +1087,7 @@ def test_plan_import_dispatches_zotero_matched_records():
         report = plan_import(data_dir, xml_path)
         assert len(report.to_write) == 1
         assert report.to_write[0].category == "publications"
-        assert report.to_write[0].fields["citekey"] == "smith2020article"
+        assert report.to_write[0].fields["id"] == "smith2020article"
         assert report.to_write[0].fields["status"] == "published"
         assert len(report.flagged) == 1
         assert report.flagged[0].ccv_label == "Journal Articles"
@@ -1104,13 +1103,12 @@ def _add_press_category(data_dir):
         fields:
           - {name: id, generated: true}
           - {name: weight, type: int}
-          - {name: citekey, required: true}
           - {name: program}
           - {name: description_en}
           - {name: description_fr}
     """), encoding="utf-8")
     (data_dir / "entries" / "press.csv").write_text(
-        "id,weight,citekey,program,description_en,description_fr\n", encoding="utf-8",
+        "id,weight,program,description_en,description_fr\n", encoding="utf-8",
     )
     reference_dir = data_dir / "reference"
     reference_dir.mkdir()
@@ -1151,7 +1149,7 @@ def test_plan_import_matches_a_broadcast_interview_to_its_citekey():
         assert len(report.to_write) == 1
         row = report.to_write[0]
         assert row.category == "press"
-        assert row.fields["citekey"] == "radio2021"
+        assert row.fields["id"] == "radio2021"
         assert row.fields["program"] == "Morning Show"
         assert row.fields["description_en"] == "A discussion"
 
@@ -1254,9 +1252,8 @@ def test_plan_import_warns_once_when_citation_export_file_is_missing():
               json: reference/library.json
             fields:
               - {name: id, generated: true}
-              - {name: citekey, required: true}
         """), encoding="utf-8")
-        (data_dir / "entries" / "publications.csv").write_text("id,citekey\n", encoding="utf-8")
+        (data_dir / "entries" / "publications.csv").write_text("id\n", encoding="utf-8")
         xml_path = _write_xml(data_dir, """<?xml version="1.0"?>
         <generic-cv:generic-cv xmlns:generic-cv="http://www.cihr-irsc.gc.ca/generic-cv/1.0.0" lang="en">
           <section label="Contributions"/>
@@ -1400,3 +1397,38 @@ def test_write_import_writes_readable_distinct_keys(tmp_path):
 
     rows = (data_dir / "entries" / "education.csv").read_text(encoding="utf-8").splitlines()[1:]
     assert [row.split(",")[0] for row in rows] == ["modele-university-2018", "modele-university-2018-b"]
+
+
+_ARTICLE = """
+              <section label="Journal Articles" recordId="{record}">
+                <field label="Article Title"><value type="String">A Widget Study</value></field>
+                <field label="Year"><value type="Year">2020</value></field>
+              </section>"""
+
+
+def _articles_xml(data_dir, count):
+    articles = "".join(_ARTICLE.format(record=f"p{i}") for i in range(count))
+    return _write_xml(data_dir, f"""<?xml version="1.0"?>
+        <generic-cv:generic-cv xmlns:generic-cv="http://www.cihr-irsc.gc.ca/generic-cv/1.0.0" lang="en">
+          <section label="Contributions"><section label="Publications">{articles}</section></section>
+        </generic-cv:generic-cv>""")
+
+
+def test_import_flags_a_citekey_that_is_already_there(tmp_path):
+    data_dir = _minimal_data_dir(tmp_path)
+    _add_publications_category(data_dir)
+    with open(data_dir / "entries" / "publications.csv", "a", encoding="utf-8") as fh:
+        fh.write("smith2020article,,published,,,,\n")
+    report = plan_import(data_dir, _articles_xml(data_dir, 1))
+    assert report.to_write == []
+    assert "already in publications as 'smith2020article'" in report.flagged[0].reason
+
+
+def test_import_writes_a_repeated_citekey_once(tmp_path):
+    data_dir = _minimal_data_dir(tmp_path)
+    _add_publications_category(data_dir)
+    report = plan_import(data_dir, _articles_xml(data_dir, 2))
+    write_import(data_dir, report)
+    rows = (data_dir / "entries" / "publications.csv").read_text(encoding="utf-8").splitlines()[1:]
+    assert [row.split(",")[0] for row in rows] == ["smith2020article"]
+    assert len(report.flagged) == 1

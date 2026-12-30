@@ -64,7 +64,7 @@ class DedupRule:
 class Lookup:
     """`lookups: [{name: funder_type, table: organizations, match: funder,
     field: type}]` — a read-only column taken from the `table` row whose
-    `key` equals this row's `match` value (see SPECS.md, "Lookups")."""
+    `id` equals this row's `match` value (see SPECS.md, "Lookups")."""
     name: str
     table: str
     match: str

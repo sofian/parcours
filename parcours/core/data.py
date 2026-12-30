@@ -211,7 +211,7 @@ def _sql_identifier(name: str) -> str:
 
 def _lookup_select(connection, data_dir: Path, inner: str, schemas: dict, schema, computed: list[str]) -> str:
     """`inner`'s rows plus one column per lookup: the target field of the
-    first target row whose stripped `key` equals the stripped `match` value
+    first target row whose stripped `id` equals the stripped `match` value
     — the same rule as `lookups.lookup_index`. A misconfigured lookup (lint
     reports it) adds no column; a target that can't be read, or rows with
     no `match` column, give a NULL one, without affecting other lookups."""

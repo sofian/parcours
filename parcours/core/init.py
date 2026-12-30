@@ -8,12 +8,13 @@ precedent as core/build.py's `rendercv` invocation."""
 import re
 import shutil
 import subprocess
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import yaml
 
 from .data import category_csv_path
+from .keys import KeySettings
 from .schema import CategorySchema, load_all_schemas, load_category_schema
 from .sync import STARTER_SYNC_YAML, SYNC_FILENAME, Remote, add_remote_to_config
 from .translations import translations_csv_path
@@ -120,6 +121,7 @@ def _write_yaml(path: Path, data: dict) -> None:
 def _write_parco_yaml(path: Path, answers: InitAnswers) -> None:
     _write_yaml(path / "parco.yaml", {
         "currency": {"default": answers.currency, "report": answers.currency},
+        "keys": asdict(KeySettings()),
     })
 
 

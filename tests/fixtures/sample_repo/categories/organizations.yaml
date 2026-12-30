@@ -1,15 +1,12 @@
 name: organizations
 handler: generic
+key: given                         # typed on `add`, never generated or renamed
 fields:
-  - {name: id,      generated: true}
+  - {name: id,      generated: true}    # the value other categories store (e.g. a funder's acronym); also its `organization` id in translations.csv, which holds the EN/FR names
   - {name: weight,  type: int}                          # optional; higher = appears earlier
-  - {name: key,     required: true}                     # the value other categories store (e.g. a funder's acronym); also its `organization` id in translations.csv, which holds the EN/FR names
   - {name: type,    vocab: organization_type}           # what other categories look up, e.g. grants' funder type
   - {name: city,    glossary: city}
   - {name: country, glossary: country}
   - {name: url}
   - {name: comment, type: text}                         # notes for whoever enters the data; never on a CV by default, skipped by --search
-dedup:
-  - when: [{exact: key}]
-    as: duplicate
-list_fields: [key, type, city, country]
+list_fields: [type, city, country]

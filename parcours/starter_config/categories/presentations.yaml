@@ -1,10 +1,12 @@
 name: presentations
 handler: generic
+key: titled                        # a shared template, in parco.yaml
 fields:
-  - {name: id,        generated: true}                                  # presentation-2026-004
+  - {name: id,        generated: true}
   - {name: weight,    type: int}                                        # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: title_en}
   - {name: title_fr}                                                    # usually only one filled
+  - {name: language, vocab: language, language_of: title}   # the original's, when the two titles differ; the key uses it
   - {name: event_en}
   - {name: event_fr}                                                    # the edition, as cited — e.g. "ISEA2020", "92e Congrès de l'Acfas"; usually only one filled
   - {name: session_en}

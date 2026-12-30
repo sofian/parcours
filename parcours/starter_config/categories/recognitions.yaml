@@ -1,7 +1,10 @@
 name: recognitions
 handler: generic
+key:                               # tried in order; the next one when the key is taken
+  - "{name:2}-{date:year}"
+  - "{name:2}-{organization:2}-{date:year}"
 fields:
-  - {name: id,               generated: true}                          # award-2026-004
+  - {name: id,               generated: true}
   - {name: weight,           type: int}                                # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: recognition_type, required: true, vocab: recognition_type}   # citation / distinction / prize
   - {name: name_en}

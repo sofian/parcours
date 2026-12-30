@@ -1,6 +1,6 @@
 """Lookups: a read-only column a category takes from another category's
 row by key — e.g. `grants.funder_type` from the `organizations` row whose
-`key` is the grant's `funder` (see SPECS.md, "Lookups"). Not a foreign
+`id` is the grant's `funder` (see SPECS.md, "Lookups"). Not a foreign
 key: the link is the plain text value, and a value with no target row
 simply has no lookup value (lint warns)."""
 
@@ -9,7 +9,7 @@ from pathlib import Path
 from .data import load_category_rows
 from .schema import CategorySchema, Lookup, load_category_schema
 
-KEY_FIELD = "key"
+KEY_FIELD = "id"
 # Derived names the CLI already gives a meaning to (`--by year`, `--fields year`).
 RESERVED_NAMES = ("year",)
 

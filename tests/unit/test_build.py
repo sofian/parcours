@@ -31,7 +31,6 @@ options:
   json: reference/library.json
 fields:
   - {name: id, generated: true}
-  - {name: citekey, required: true}
 """, encoding="utf-8")
     (tmp_path / "entries").mkdir()
     (tmp_path / "entries" / "translations.csv").write_text(
@@ -189,7 +188,7 @@ def test_build_merges_zotero_fields_for_publications_backed_handler(tmp_path, mo
             "issued": {"date-parts": [[2024, 3]]},
         }
     ]), encoding="utf-8")
-    (repo / "entries" / "publications.csv").write_text("id,citekey\np1,doe2024widgets\n", encoding="utf-8")
+    (repo / "entries" / "publications.csv").write_text("id\ndoe2024widgets\n", encoding="utf-8")
     profile = Profile(
         meta={"language": "en", "identity_variant": "academic", "theme": "sb2nov"},
         sections=[{"id": "publications", "source": "publications"}],
@@ -217,7 +216,7 @@ def test_build_handles_string_typed_csl_date_parts(tmp_path, monkeypatch):
         {"id": "b2019", "title": "B", "issued": {"date-parts": [["2019"]]}},
         {"id": "c2020", "title": "C", "issued": {"date-parts": [["spring 2020"]]}},
     ]), encoding="utf-8")
-    (repo / "entries" / "publications.csv").write_text("id,citekey\np1,a2018\np2,b2019\np3,c2020\n", encoding="utf-8")
+    (repo / "entries" / "publications.csv").write_text("id\na2018\nb2019\nc2020\n", encoding="utf-8")
     profile = Profile(
         meta={"language": "en", "identity_variant": "academic", "theme": "sb2nov"},
         sections=[{"id": "publications", "source": "publications"}],
@@ -241,7 +240,7 @@ def test_build_uses_literal_names_and_falls_back_to_editors(tmp_path, monkeypatc
         {"id": "ed2024", "title": "Edited Catalog", "editor": [{"given": "Pat", "family": "Editor"}],
          "issued": {"date-parts": [[2024]]}},
     ]), encoding="utf-8")
-    (repo / "entries" / "publications.csv").write_text("id,citekey\np1,org2007\np2,ed2024\n", encoding="utf-8")
+    (repo / "entries" / "publications.csv").write_text("id\norg2007\ned2024\n", encoding="utf-8")
     profile = Profile(
         meta={"language": "en", "identity_variant": "academic", "theme": "sb2nov"},
         sections=[{"id": "publications", "source": "publications"}],
@@ -277,7 +276,6 @@ options:
 fields:
   - {name: id, generated: true}
   - {name: weight, type: int}
-  - {name: citekey, required: true}
   - {name: program}
 """, encoding="utf-8")
     with open(repo / "entries" / "translations.csv", "a", encoding="utf-8") as fh:
@@ -301,7 +299,7 @@ def test_build_fills_a_press_entry_from_the_citation_export(tmp_path, monkeypatc
     _setup_press(repo, [
         {"id": "a2021", "title": "An Interview", "container-title": "Radio X",
          "director": [{"given": "Pat", "family": "Host"}], "issued": {"date-parts": [[2021, 3, 14]]}},
-    ], "id,weight,citekey,program\np1,,a2021,Morning Show\n")
+    ], "id,weight,program\na2021,,Morning Show\n")
 
     entries = _press_entries(repo, monkeypatch, {})
 
@@ -318,7 +316,7 @@ def test_build_falls_back_to_hosts_and_the_collection_title(tmp_path, monkeypatc
         {"id": "a2024", "title": "A Podcast", "collection-title": "Some Show",
          "host": [{"given": "Ann", "family": "One"}, {"given": "Bob", "family": "Two"}],
          "guest": [{"given": "Jane", "family": "Doe"}]},
-    ], "id,weight,citekey,program\np1,,a2024,\n")
+    ], "id,weight,program\na2024,,\n")
 
     entries = _press_entries(repo, monkeypatch, {})
 
@@ -328,7 +326,7 @@ def test_build_falls_back_to_hosts_and_the_collection_title(tmp_path, monkeypatc
 def test_build_falls_back_to_the_publisher_for_the_outlet(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
     _setup_press(repo, [{"id": "a2015", "title": "A Book", "publisher": "Que"}],
-                 "id,weight,citekey,program\np1,,a2015,\n")
+                 "id,weight,program\na2015,,\n")
 
     entries = _press_entries(repo, monkeypatch, {})
 
@@ -347,7 +345,7 @@ def _dated_press_records():
 def test_build_orders_a_section_by_the_citation_export_date(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
     _setup_press(repo, _dated_press_records(),
-                 "id,weight,citekey,program\np1,,undated,\np2,,old,\np3,,new,\np4,,mid,\n")
+                 "id,weight,program\nundated,,\nold,,\nnew,,\nmid,,\n")
 
     entries = _press_entries(repo, monkeypatch, {"order_by": "zotero_date desc"})
 
@@ -357,7 +355,7 @@ def test_build_orders_a_section_by_the_citation_export_date(tmp_path, monkeypatc
 def test_build_applies_limit_after_ordering_by_the_export_date(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
     _setup_press(repo, _dated_press_records(),
-                 "id,weight,citekey,program\np1,,undated,\np2,,old,\np3,,new,\np4,,mid,\n")
+                 "id,weight,program\nundated,,\nold,,\nnew,,\nmid,,\n")
 
     entries = _press_entries(repo, monkeypatch, {"order_by": "zotero_date desc", "limit": 2})
 
@@ -367,7 +365,7 @@ def test_build_applies_limit_after_ordering_by_the_export_date(tmp_path, monkeyp
 def test_build_orders_weight_numerically_ahead_of_the_export_date(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
     _setup_press(repo, _dated_press_records(),
-                 "id,weight,citekey,program\np1,,undated,\np2,9,old,\np3,,new,\np4,10,mid,\n")
+                 "id,weight,program\nundated,,\nold,9,\nnew,,\nmid,10,\n")
 
     entries = _press_entries(repo, monkeypatch, {"order_by": "weight desc, zotero_date desc"})
 
@@ -378,7 +376,7 @@ def test_build_leaves_zotero_fields_absent_for_an_unresolved_citekey(tmp_path, m
     repo = _setup_data_repo(tmp_path)
     (repo / "reference").mkdir()
     (repo / "reference" / "library.json").write_text(json.dumps([]), encoding="utf-8")
-    (repo / "entries" / "publications.csv").write_text("id,citekey\np1,nonexistent-key\n", encoding="utf-8")
+    (repo / "entries" / "publications.csv").write_text("id\nnonexistent-key\n", encoding="utf-8")
     profile = Profile(
         meta={"language": "en", "identity_variant": "academic", "theme": "sb2nov"},
         sections=[{"id": "publications", "source": "publications"}],
@@ -736,7 +734,7 @@ def _cited_repo(tmp_path, monkeypatch):
         {"id": "roe2023", "type": "article-journal", "title": "On Gadgets",
          "author": [{"given": "Sam", "family": "Roe"}], "issued": {"date-parts": [[2023]]}},
     ]), encoding="utf-8")
-    (repo / "entries" / "publications.csv").write_text("id,citekey\np1,roe2023\np2,doe2024\n", encoding="utf-8")
+    (repo / "entries" / "publications.csv").write_text("id\nroe2023\ndoe2024\n", encoding="utf-8")
     (repo / "cv.csl").write_text((Path(__file__).parent.parent.parent / "parcours" / "starter_config" / "csl_styles" / "apa.csl").read_text(encoding="utf-8"), encoding="utf-8")
     view = ViewSpec(name="publications", source="publications", entry_type="NormalEntry", fields={"name": "{zotero_citation}"})
     profile = Profile(
@@ -1015,7 +1013,7 @@ def test_subsections_can_group_on_the_citation_type(tmp_path, monkeypatch):
         {"id": "a", "type": "book", "title": "A Book", "issued": {"date-parts": [[2024]]}},
         {"id": "b", "type": "chapter", "title": "A Chapter", "issued": {"date-parts": [[2023]]}},
     ]), encoding="utf-8")
-    (repo / "entries" / "publications.csv").write_text("id,citekey\np1,b\np2,a\n", encoding="utf-8")
+    (repo / "entries" / "publications.csv").write_text("id\nb\na\n", encoding="utf-8")
     view = ViewSpec(name="publications", source="publications", entry_type="NormalEntry", fields={"name": "{zotero_title}"})
     profile = Profile(
         meta={"language": "en", "identity_variant": "academic", "theme": "sb2nov"},
@@ -1165,7 +1163,7 @@ def test_resolve_sections_lists_titles_and_entries_in_profile_order(tmp_path, mo
 def test_citation_entries_hold_only_the_citation_or_a_note(tmp_path, monkeypatch):
     repo, profile = _cited_repo(tmp_path, monkeypatch)
     with open(repo / "entries" / "publications.csv", "a", encoding="utf-8") as fh:
-        fh.write("p3,gone\n")
+        fh.write("gone\n")
     [(title, entries)] = resolve_sections(repo, profile, citation_entries=True)
     assert [list(e) for e in entries] == [["citation"]] * 3
     assert "Gadgets" in entries[0]["citation"]

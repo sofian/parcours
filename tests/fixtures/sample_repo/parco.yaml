@@ -1,3 +1,10 @@
 currency:
   default: CAD
   report: CAD
+keys:
+  language: en
+  rename: auto
+  templates:
+    titled:
+    - '{title|event|venue:2}-{start_date:year}'
+    - '{title|event|venue:2}-{event|venue:2}-{start_date:year}'

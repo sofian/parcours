@@ -93,12 +93,11 @@ def test_rename_rejects_missing_or_conflicting_arguments(tmp_path, monkeypatch):
 
 
 def test_renaming_a_looked_up_entry_warns_about_what_still_refers_to_it(tmp_path, monkeypatch):
-    repo = lookup_repo(tmp_path, grants_rows="g1,o1\ng2,o1\n")
+    repo = lookup_repo(tmp_path, grants_rows="g1,FRQSC\ng2,FRQSC\n")
     git(repo, "init")
     git(repo, "config", "user.email", "ada@example.com")
     git(repo, "config", "user.name", "Ada Exemple")
-    monkeypatch.setattr("parcours.core.lookups.KEY_FIELD", "id")
     monkeypatch.chdir(repo)
-    result = _rename("organizations", "o1", "FRQ")
+    result = _rename("organizations", "FRQSC", "FRQ")
     assert result.exit_code == 0, result.stdout
-    assert "2 grants entries still refer to 'o1'" in result.stdout
+    assert "2 grants entries still refer to 'FRQSC'" in result.stdout

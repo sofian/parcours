@@ -76,7 +76,18 @@ def test_scaffold_repo_writes_currency_to_both_default_and_report(tmp_path, monk
     scaffold_repo(repo, _answers(currency="EUR"))
 
     config = yaml.safe_load((repo / "parco.yaml").read_text(encoding="utf-8"))
-    assert config == {"currency": {"default": "EUR", "report": "EUR"}}
+    assert config["currency"] == {"default": "EUR", "report": "EUR"}
+
+
+def test_scaffold_repo_writes_the_key_settings(tmp_path, monkeypatch):
+    _set_git_env(monkeypatch)
+    repo = tmp_path / "my-cv"
+
+    scaffold_repo(repo, _answers())
+
+    keys = yaml.safe_load((repo / "parco.yaml").read_text(encoding="utf-8"))["keys"]
+    assert (keys["language"], keys["rename"], list(keys["templates"])) == ("en", "auto", ["titled"])
+    assert len(keys["templates"]["titled"]) == 2
 
 
 def test_scaffold_repo_writes_a_flat_profile_for_one_language(tmp_path, monkeypatch):

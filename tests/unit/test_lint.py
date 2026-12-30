@@ -77,18 +77,17 @@ options:
   json: reference/library.json
 fields:
   - {name: id, generated: true}
-  - {name: citekey, required: true}
 """, encoding="utf-8")
     (tmp_path / "vocab.yaml").write_text("{}\n", encoding="utf-8")
     (tmp_path / "entries").mkdir()
     (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n", encoding="utf-8")
     (tmp_path / "reference").mkdir()
     (tmp_path / "reference" / "library.json").write_text(json.dumps([]), encoding="utf-8")
-    (tmp_path / "entries" / "publications.csv").write_text("id,citekey\npub-1,nonexistent-key\n", encoding="utf-8")
+    (tmp_path / "entries" / "publications.csv").write_text("id\nnonexistent-key\n", encoding="utf-8")
 
     issues = run_lint(tmp_path)
 
-    assert any(i.field == "citekey" for i in issues)
+    assert any(i.field == "id" for i in issues)
 
 
 def test_flags_a_glossary_value_with_no_matching_entry_as_a_warning(tmp_path):

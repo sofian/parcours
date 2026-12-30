@@ -203,7 +203,7 @@ def entry_lines(
     if isinstance(handler, PublicationsHandler):
         cited = add_citations(data_dir, handler, prepared, citation_style, language)
         lines = [
-            row["zotero_citation"] or missing_citation_note(row.get("citekey") or "")
+            row["zotero_citation"] or missing_citation_note(row.get("id") or "")
             for row in cited
         ]
     else:

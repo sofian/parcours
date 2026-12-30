@@ -7,12 +7,12 @@ _FUNDER_TYPE = Lookup("funder_type", "organizations", "funder", "type")
 
 
 def test_index_maps_keys_to_the_target_field(tmp_path):
-    write_organizations(tmp_path, "o1,FRQSC,research-council\no2,CALQ,arts-council\n")
+    write_organizations(tmp_path, "FRQSC,research-council\nCALQ,arts-council\n")
     assert lookup_index(tmp_path, _FUNDER_TYPE) == {"FRQSC": "research-council", "CALQ": "arts-council"}
 
 
 def test_index_skips_blank_keys_and_keeps_the_first_duplicate(tmp_path):
-    write_organizations(tmp_path, "o1,,orphan\no2, FRQSC ,research-council\no3,FRQSC,other\n")
+    write_organizations(tmp_path, ",orphan\n FRQSC ,research-council\nFRQSC,other\n")
     assert lookup_index(tmp_path, _FUNDER_TYPE) == {"FRQSC": "research-council"}
 
 
@@ -37,8 +37,8 @@ def _schema(name, fields, lookups=()):
 
 
 def test_config_errors_name_unknown_table_missing_key_and_unknown_field():
-    organizations = _schema("organizations", ["id", "key", "type"])
-    places = _schema("places", ["id", "name", "type"])
+    organizations = _schema("organizations", ["id", "type"])
+    places = _schema("places", ["name", "type"])
     schemas = {"organizations": organizations, "places": places}
 
     def errors(lookup):
@@ -49,7 +49,7 @@ def test_config_errors_name_unknown_table_missing_key_and_unknown_field():
     [(name, message)] = errors(Lookup("funder_type", "organisations", "funder", "type"))
     assert name == "funder_type" and "organisations" in message
     [(_, message)] = errors(Lookup("funder_type", "places", "funder", "type"))
-    assert "key" in message
+    assert "no 'id' field" in message
     [(_, message)] = errors(Lookup("funder_type", "organizations", "funder", "kind"))
     assert "kind" in message
 
@@ -93,7 +93,7 @@ def test_query_lookup_works_alongside_converted_amounts(tmp_path):
 
 def test_query_and_handler_agree_on_lookups_with_duplicate_keys(tmp_path):
     from parcours.core.data import run_select_query
-    repo = lookup_repo(tmp_path, organizations="o1,FRQSC,research-council\no2,FRQSC,arts-council\n")
+    repo = lookup_repo(tmp_path, organizations="FRQSC,research-council\nFRQSC,arts-council\n")
     _, rows = run_select_query(repo, "SELECT funder_type FROM grants WHERE id = 'g1'")
     assert rows[0]["funder_type"] == _grants_handler(repo).derive({"funder": "FRQSC"})["funder_type"] == "research-council"
 
@@ -188,7 +188,7 @@ def test_query_lookup_is_null_when_the_csv_lacks_its_match_column(tmp_path):
 def test_query_keeps_other_lookups_when_one_target_is_unreadable(tmp_path):
     from parcours.core.data import run_select_query
     repo = lookup_repo(tmp_path)
-    (repo / "categories" / "places.yaml").write_text("name: places\nfields:\n  - {name: id}\n  - {name: key}\n  - {name: kind}\n", encoding="utf-8")
+    (repo / "categories" / "places.yaml").write_text("name: places\nfields:\n  - {name: id}\n  - {name: kind}\n", encoding="utf-8")
     (repo / "entries" / "places.csv").write_text("", encoding="utf-8")
     schema_path = repo / "categories" / "grants.yaml"
     schema_path.write_text(schema_path.read_text(encoding="utf-8") + "  - {name: funder_kind, table: places, match: funder, field: kind}\n", encoding="utf-8")

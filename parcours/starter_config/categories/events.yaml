@@ -1,10 +1,12 @@
 name: events
 handler: generic
+key: titled                        # a shared template, in parco.yaml
 fields:
   - {name: id,            generated: true}
   - {name: weight,        type: int}                                # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: title_en}
   - {name: title_fr}                                                # the event's own name — usually only one filled
+  - {name: language, vocab: language, language_of: title}   # the original's, when the two titles differ; the key uses it
   - {name: event_en}
   - {name: event_fr}                                                # enclosing event, if any (e.g. a colloquium inside a congress)
   - {name: series}                                                  # the recurring event it's an edition of, if any — for grouping and counting, not displayed

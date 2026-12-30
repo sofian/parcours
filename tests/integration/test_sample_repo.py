@@ -11,8 +11,10 @@ import pytest
 
 import parcours
 from parcours.core.build import run_build
+from parcours.core.entries import outdated_keys
 from parcours.core.lint import run_lint
 from parcours.core.profiles import load_profile
+from parcours.core.schema import load_all_schemas
 
 SAMPLE_REPO = Path(__file__).resolve().parents[1] / "fixtures" / "sample_repo"
 STARTER = Path(parcours.__file__).resolve().parent / "starter_config"
@@ -42,6 +44,11 @@ def test_sample_repo_config_matches_the_starter():
     relative = [f"categories/{name}.yaml" for name in _category_names(STARTER)] + ["vocab.yaml", "views.yaml"]
     for path in relative:
         assert (SAMPLE_REPO / path).read_text(encoding="utf-8") == (STARTER / path).read_text(encoding="utf-8"), path
+
+
+def test_sample_repo_keys_match_their_templates():
+    for name, schema in load_all_schemas(SAMPLE_REPO / "categories").items():
+        assert outdated_keys(SAMPLE_REPO, schema) == {}, name
 
 
 def test_sample_repo_has_rows_in_every_category():

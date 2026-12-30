@@ -1,10 +1,15 @@
 name: grants
 handler: generic
+key:                               # tried in order; the next one when the key is taken
+  - "{short_title|title|program:2}-{funder:2}-{start_date:year}"
+  - "{title|program:3}-{funder:2}-{start_date:year}"
 fields:
-  - {name: id,           generated: true}                   # grant-frqsc-2026
+  - {name: id,           generated: true}
   - {name: weight,       type: int}                         # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: title_en}
   - {name: title_fr}
+  - {name: language, vocab: language, language_of: title}   # the original's, when the two titles differ; the key uses it
+  - {name: short_title}                                      # the project's usual name, if shorter; only used for the key
   - {name: funder,       required: true, glossary: organization}  # free text
   - {name: program,      glossary: program}                  # e.g. "Concept to Realization"
   - {name: role,         required: true, vocab: grant_role, glossary: grant_role}  # PI / co-PI / co-applicant / collaborator

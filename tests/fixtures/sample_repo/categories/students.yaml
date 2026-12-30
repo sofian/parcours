@@ -1,7 +1,10 @@
 name: students
 handler: generic
+key:                               # tried in order; the next one when the key is taken
+  - "{student_name:last}-{supervision_start_date:year}"
+  - "{student_name}-{supervision_start_date:year}"
 fields:
-  - {name: id,                     generated: true}                       # student-2026-004
+  - {name: id,                     generated: true}
   - {name: weight,                 type: int}                             # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: student_name,           required: true}                        # free text
   - {name: role,                   required: true, vocab: student_role}   # principal-supervisor / co-supervisor

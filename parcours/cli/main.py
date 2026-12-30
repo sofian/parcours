@@ -951,6 +951,9 @@ def schema(
     ]
     typer.echo(format_table(["field", "type", "required", "values", "notes"], rows))
     typer.echo("")
+    if info.key is not None:
+        keys = [info.key] if isinstance(info.key, str) else info.key
+        typer.echo(f"Key: {', else '.join(map(str, keys))}{' (typed by hand)' if info.key == GIVEN else ''}")
     for group in info.require_one_of:
         typer.echo(f"At least one of: {', '.join(group)}")
     typer.echo(
@@ -1156,7 +1159,7 @@ def _print_citations(
     resolved_by_key: dict[str, dict] = {}
     row_keys: list[str | None] = []
     for row in rows:
-        citekey = row.get("citekey") or ""
+        citekey = row.get("id") or ""
         record = handler.resolve(citekey) if citekey else None
         if record is not None:
             resolved_by_key.setdefault(record["id"], record)
@@ -1171,7 +1174,7 @@ def _print_citations(
         if key is not None:
             typer.echo(citations_by_key[key])
         else:
-            typer.echo(f"[citekey '{row.get('citekey') or ''}' not found in citation export]")
+            typer.echo(f"[citekey '{row.get('id') or ''}' not found in citation export]")
 
 
 def _available_categories(data_dir: Path) -> list[str]:

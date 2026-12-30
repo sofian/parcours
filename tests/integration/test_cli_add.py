@@ -193,3 +193,13 @@ def test_add_reports_a_broken_key_template(tmp_path, monkeypatch):
     assert result.exit_code == 2
     assert "Config error" in result.stdout and "maybe" in result.stdout
     assert ids_of(repo, "shows") == []
+
+
+def test_schema_tells_where_the_key_comes_from(tmp_path, monkeypatch):
+    key_repo(tmp_path, monkeypatch)
+    shows = runner.invoke(app, ["schema", "shows"]).stdout
+    assert "Key: {title|venue:2}-{date:year}" in shows
+    press = runner.invoke(app, ["schema", "press"]).stdout
+    assert "Key: given (typed by hand)" in press
+    assert "generated" not in next(line for line in press.splitlines() if line.startswith("id "))
+    assert "Key:" not in runner.invoke(app, ["schema", "tools"]).stdout

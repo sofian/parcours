@@ -1,7 +1,10 @@
 name: teaching
 handler: generic
+key:                               # tried in order; the next one when the key is taken
+  - "{course_label}-{start_date:year}"
+  - "{course_label}-{start_date:month}"
 fields:
-  - {name: id,           generated: true}                # teaching-2026-004
+  - {name: id,           generated: true}
   - {name: weight,       type: int}                      # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: course_label, required: true}                 # e.g. EDM1600, COM1001 — CCV has no equivalent, filled in manually
   - {name: title_en}

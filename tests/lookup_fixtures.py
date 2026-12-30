@@ -4,18 +4,18 @@
 
 def write_organizations(repo, body):
     (repo / "entries").mkdir(exist_ok=True)
-    (repo / "entries" / "organizations.csv").write_text("id,key,type\n" + body, encoding="utf-8")
+    (repo / "entries" / "organizations.csv").write_text("id,type\n" + body, encoding="utf-8")
 
 
 def lookup_repo(tmp_path, grants_fields="", grants_rows="g1,FRQSC\ng2,Nobody\n", grants_header="id,funder",
-                 organizations="o1,FRQSC,research-council\no2,CALQ,arts-council\n"):
+                 organizations="FRQSC,research-council\nCALQ,arts-council\n"):
     (tmp_path / "parco.yaml").write_text("{}\n", encoding="utf-8")
     (tmp_path / "categories").mkdir()
     (tmp_path / "categories" / "grants.yaml").write_text(
         "name: grants\nfields:\n  - {name: id, generated: true}\n  - {name: funder}\n" + grants_fields
         + "lookups:\n  - {name: funder_type, table: organizations, match: funder, field: type}\n", encoding="utf-8")
     (tmp_path / "categories" / "organizations.yaml").write_text(
-        "name: organizations\nfields:\n  - {name: id, generated: true}\n  - {name: key, required: true}\n"
+        "name: organizations\nfields:\n  - {name: id, generated: true}\n"
         "  - {name: type, vocab: organization_type}\n", encoding="utf-8")
     (tmp_path / "vocab.yaml").write_text("organization_type: [research-council, arts-council]\n", encoding="utf-8")
     (tmp_path / "entries").mkdir()

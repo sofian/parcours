@@ -162,12 +162,11 @@ options:
   json: reference/library.json
 fields:
   - {name: id, generated: true}
-  - {name: citekey, required: true}
 """, encoding="utf-8")
     (repo / "vocab.yaml").write_text("{}\n", encoding="utf-8")
     (repo / "entries").mkdir()
     (repo / "entries" / "translations.csv").write_text("id,category,en,fr\n", encoding="utf-8")
-    (repo / "entries" / "publications.csv").write_text("id,citekey\np1,doe2024\n", encoding="utf-8")
+    (repo / "entries" / "publications.csv").write_text("id\ndoe2024\n", encoding="utf-8")
     monkeypatch.chdir(repo)
 
     result = runner.invoke(app, ["stats", "publications", "--by", "year"])
@@ -191,7 +190,6 @@ options:
     chapter: book-chapter
 fields:
   - {name: id, generated: true}
-  - {name: citekey, required: true}
   - {name: status, required: true}
 """, encoding="utf-8")
     (tmp_path / "vocab.yaml").write_text("{}\n", encoding="utf-8")
@@ -205,11 +203,11 @@ fields:
     (tmp_path / "entries").mkdir()
     (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n", encoding="utf-8")
     (tmp_path / "entries" / "publications.csv").write_text(
-        "id,citekey,status\n"
-        "p1,a,published\n"
-        "p2,b,submitted\n"
-        "p3,c,published\n"
-        "p4,d,published\n",
+        "id,status\n"
+        "a,published\n"
+        "b,submitted\n"
+        "c,published\n"
+        "d,published\n",
         encoding="utf-8",
     )
     return tmp_path

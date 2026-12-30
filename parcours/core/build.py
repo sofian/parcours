@@ -76,7 +76,7 @@ def _csl_authors_to_list(record: dict) -> list[str]:
 
 
 def _merge_zotero_fields(handler: PublicationsHandler, row: dict) -> dict:
-    citekey = row.get("citekey") or ""
+    citekey = row.get("id") or ""
     record = handler.resolve(citekey) if citekey else None
     if record is None:
         return row
@@ -142,7 +142,7 @@ def add_citations(data_dir: Path, handler: PublicationsHandler, rows: list[dict]
 
     cited = []
     for row in rows:
-        record = handler.resolve(row.get("citekey") or "")
+        record = handler.resolve(row.get("id") or "")
         citation = render_citations([record], style_path, language)[0] if record else ""
         cited.append({**row, "zotero_citation": citation})
     return cited
@@ -371,7 +371,7 @@ def _build_section_entries(
         rows = add_citations(data_dir, handler, rows, section["citation_style"], language)
         if citation_entries:
             rows = [
-                {**row, "zotero_citation": row["zotero_citation"] or missing_citation_note(row.get("citekey") or "")}
+                {**row, "zotero_citation": row["zotero_citation"] or missing_citation_note(row.get("id") or "")}
                 for row in rows
             ]
             view = replace(view, fields={"citation": "{zotero_citation}"}, group_by=None)

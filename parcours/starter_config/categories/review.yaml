@@ -1,11 +1,10 @@
 name: review
 handler: publications
+key: given                         # typed on `add`, never generated or renamed
 options:
   bib: reference/library.bib
   json: reference/library.json
 fields:
-  - {name: id,       generated: true}       # review-2026-004
+  - {name: id,       generated: true}    # the citekey, typed on `add`: must resolve in the export
   - {name: weight,   type: int}             # optional; higher = appears earlier, refines/overrides date-based ordering
-  - {name: citekey,  required: true}        # must resolve in the export, same rule as publications
   - {name: comment,      type: text}                               # notes for whoever enters the data; never on a CV by default, skipped by --search
-list_fields: [citekey]   # default `parco list` columns, in order (id is always first)

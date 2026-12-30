@@ -27,6 +27,7 @@ def _schema(key="titled", **kwargs):
     ("{title:2}", {"title_fr": "L'été à l'œuvre"}, "fr", "ete-oeuvre"),
     ("{title:2}", {"title_fr": "Au-delà de l’humain"}, "fr", "humain"),
     ("{title:2}", {"title_en": "Trace L"}, "en", "trace-l"),
+    ("{title:2}", {"title_en": "Machines That Listen"}, "en", "machines-listen"),
     ("{title:2}", {"title_en": "The Of"}, "en", "the-of"),
     ("{title:2}", {"title_en": "AGENCY·IES meetings"}, "en", "agency-ies"),
     ("{title|event|venue:2}-{event|venue:2}", {"event": "Nuit Blanche", "venue": "Galerie Modèle"}, "en",

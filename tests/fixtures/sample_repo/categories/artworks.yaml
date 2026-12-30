@@ -1,10 +1,14 @@
 name: artworks
 handler: generic
+key:                               # tried in order; the next one when the key is taken
+  - "{short_title|title:2}-{date:year}"
+  - "{title}-{date:year}"
 fields:
-  - {name: id,             generated: true}                     # artwork-2026-004
+  - {name: id,             generated: true}
   - {name: weight,         type: int}                           # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: title_en}
   - {name: title_fr}                                             # usually only one filled — see require_one_of
+  - {name: language, vocab: language, language_of: title}   # the original's, when the two titles differ; the key uses it
   - {name: short_title}                                          # the name the work usually goes by (e.g. in exhibitions' `artworks`), if shorter than its title
   - {name: series}                                               # the project several works belong to; exhibitions' `artworks` may name it instead of each work
   - {name: role,           required: true, vocab: artwork_role, default: author}  # author / collaborator

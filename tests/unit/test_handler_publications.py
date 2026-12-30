@@ -60,10 +60,10 @@ def test_validate_flags_unresolved_citekey(tmp_path):
     json_path = _write_csl_json(tmp_path, [])
     handler = PublicationsHandler(_schema(json_path), HandlerContext(data_dir=tmp_path))
 
-    issues = handler.validate({"id": "pub-1", "citekey": "nonexistent"})
+    issues = handler.validate({"id": "nonexistent"})
 
     assert len(issues) == 1
-    assert issues[0].field == "citekey"
+    assert issues[0].field == "id"
 
 
 def test_validate_passes_a_resolvable_citekey(tmp_path):
@@ -72,20 +72,20 @@ def test_validate_passes_a_resolvable_citekey(tmp_path):
     ])
     handler = PublicationsHandler(_schema(json_path), HandlerContext(data_dir=tmp_path))
 
-    assert handler.validate({"id": "pub-1", "citekey": "audry2024plaquette"}) == []
+    assert handler.validate({"id": "audry2024plaquette"}) == []
 
 
 def test_find_matches_same_citekey_is_duplicate(tmp_path):
     json_path = _write_csl_json(tmp_path, [])
     handler = PublicationsHandler(_schema(json_path), HandlerContext(data_dir=tmp_path))
-    entry = {"id": "new", "citekey": "same-key"}
-    existing = [{"id": "old", "citekey": "same-key"}]
+    entry = {"id": "same-key"}
+    existing = [{"id": "same-key"}]
 
     matches = handler.find_matches(entry, existing)
 
     assert len(matches) == 1
     assert matches[0].kind == "duplicate"
-    assert matches[0].existing_row_id == "old"
+    assert matches[0].existing_row_id == "same-key"
 
 
 def test_find_matches_same_doi_is_duplicate(tmp_path):
@@ -94,8 +94,8 @@ def test_find_matches_same_doi_is_duplicate(tmp_path):
         {"id": "key-b", "title": "Different Title", "DOI": "10.1/shared"},
     ])
     handler = PublicationsHandler(_schema(json_path), HandlerContext(data_dir=tmp_path))
-    entry = {"id": "new", "citekey": "key-a"}
-    existing = [{"id": "old", "citekey": "key-b"}]
+    entry = {"id": "key-a"}
+    existing = [{"id": "key-b"}]
 
     matches = handler.find_matches(entry, existing)
 
@@ -109,8 +109,8 @@ def test_find_matches_fuzzy_title_and_same_year_is_duplicate(tmp_path):
         {"id": "key-b", "title": "Machine Learning  Art", "issued": {"date-parts": [[2024]]}},
     ])
     handler = PublicationsHandler(_schema(json_path), HandlerContext(data_dir=tmp_path))
-    entry = {"id": "new", "citekey": "key-a"}
-    existing = [{"id": "old", "citekey": "key-b"}]
+    entry = {"id": "key-a"}
+    existing = [{"id": "key-b"}]
 
     matches = handler.find_matches(entry, existing)
 
@@ -126,8 +126,8 @@ def test_find_matches_fuzzy_title_and_same_year_with_mixed_year_types_is_duplica
         {"id": "key-b", "title": "Machine Learning  Art", "issued": {"date-parts": [["2024"]]}},
     ])
     handler = PublicationsHandler(_schema(json_path), HandlerContext(data_dir=tmp_path))
-    entry = {"id": "new", "citekey": "key-a"}
-    existing = [{"id": "old", "citekey": "key-b"}]
+    entry = {"id": "key-a"}
+    existing = [{"id": "key-b"}]
 
     matches = handler.find_matches(entry, existing)
 
@@ -142,8 +142,8 @@ def test_find_matches_no_false_positive_for_unrelated_publications(tmp_path):
          "issued": {"date-parts": [[2019]]}},
     ])
     handler = PublicationsHandler(_schema(json_path), HandlerContext(data_dir=tmp_path))
-    entry = {"id": "new", "citekey": "key-a"}
-    existing = [{"id": "old", "citekey": "key-b"}]
+    entry = {"id": "key-a"}
+    existing = [{"id": "key-b"}]
 
     assert handler.find_matches(entry, existing) == []
 
@@ -255,8 +255,8 @@ def _handler_with_records(tmp_path, records):
 
 def test_validate_warns_when_the_export_record_has_no_date(tmp_path):
     handler = _handler_with_records(tmp_path, [{"id": "undated", "title": "Undated"}])
-    issues = handler.validate({"id": "p1", "citekey": "undated"})
-    assert [(i.field, i.severity) for i in issues] == [("citekey", "warning")]
+    issues = handler.validate({"id": "undated"})
+    assert [(i.field, i.severity) for i in issues] == [("id", "warning")]
     assert "no date" in issues[0].message
 
 
@@ -264,7 +264,7 @@ def test_validate_accepts_an_export_record_with_a_date(tmp_path):
     handler = _handler_with_records(
         tmp_path, [{"id": "dated", "issued": {"date-parts": [[2021]]}}]
     )
-    assert handler.validate({"id": "p1", "citekey": "dated"}) == []
+    assert handler.validate({"id": "dated"}) == []
 
 
 def _schema_with_type_map(json_rel_path):
@@ -293,19 +293,19 @@ def test_derived_fields_empty_without_a_type_map(tmp_path):
 def test_derive_maps_the_csl_type_through_the_type_map(tmp_path):
     json_path = _write_csl_json(tmp_path, [{"id": "a", "type": "article-journal"}])
     handler = PublicationsHandler(_schema_with_type_map(json_path), HandlerContext(data_dir=tmp_path))
-    assert handler.derive({"citekey": "a"}) == {"type": "journal-article"}
+    assert handler.derive({"id": "a"}) == {"type": "journal-article"}
 
 
 def test_derive_keeps_the_raw_csl_type_when_unmapped(tmp_path):
     json_path = _write_csl_json(tmp_path, [{"id": "a", "type": "report"}])
     handler = PublicationsHandler(_schema_with_type_map(json_path), HandlerContext(data_dir=tmp_path))
-    assert handler.derive({"citekey": "a"}) == {"type": "report"}
+    assert handler.derive({"id": "a"}) == {"type": "report"}
 
 
 def test_derive_leaves_type_out_for_an_unresolved_citekey(tmp_path):
     json_path = _write_csl_json(tmp_path, [])
     handler = PublicationsHandler(_schema_with_type_map(json_path), HandlerContext(data_dir=tmp_path))
-    assert handler.derive({"citekey": "missing"}) == {}
+    assert handler.derive({"id": "missing"}) == {}
 
 
 def test_derived_values_are_the_mapped_cv_types(tmp_path):

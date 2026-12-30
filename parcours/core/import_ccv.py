@@ -782,6 +782,11 @@ def plan_import(data_dir: Path, xml_path: Path) -> ImportReport:
         name: load_category_rows(data_dir, name) for name in schemas
     }
 
+    # A citekey is its entry's id, so each can be imported only once.
+    citekeys = {
+        name: {(row.get("id") or "").casefold() for row in rows} for name, rows in existing_rows_by_category.items()
+    }
+
     report = ImportReport()
     for handler in handlers.values():
         report.warnings.extend(handler.setup_warnings())
@@ -802,8 +807,14 @@ def plan_import(data_dir: Path, xml_path: Path) -> ImportReport:
                     reason=f"No confident match in your citation export for {candidate.title!r} ({candidate.year}) — needs a citekey",
                 ))
                 continue
+            if citekey.casefold() in citekeys[category]:
+                report.flagged.append(FlaggedRecord(
+                    ccv_label=label, reason=f"{candidate.title!r} is already in {category} as '{citekey}'",
+                ))
+                continue
+            citekeys[category].add(citekey.casefold())
             schema = schemas[category]
-            fields = {name: "" for name in schema.field_names() if name != "id"} | {"citekey": citekey}
+            fields = {name: "" for name in schema.field_names()} | {"id": citekey}
             if "status" in fields:
                 status_raw = x.field_lov(record.element, "Publishing Status")
                 fields["status"] = _PUBLICATION_STATUS.get(status_raw, "")
@@ -851,8 +862,8 @@ def write_import(data_dir: Path, report: ImportReport) -> list[str]:
     for mapped in report.to_write:
         schema = schemas[mapped.category]
         rows = load_category_rows(data_dir, mapped.category)
-        row_id = new_id(data_dir, schema, mapped.fields, {row.get("id") for row in rows})
-        rows.append({"id": row_id, **mapped.fields})
+        row_id = mapped.fields.get("id") or new_id(data_dir, schema, mapped.fields, {row.get("id") for row in rows})
+        rows.append({**mapped.fields, "id": row_id})
         csv_path = category_csv_path(data_dir, mapped.category)
         write_all_rows(csv_path, schema.field_names(), rows)
         touched.add(csv_path.relative_to(data_dir).as_posix())

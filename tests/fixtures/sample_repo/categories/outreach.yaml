@@ -1,7 +1,10 @@
 name: outreach
 handler: generic
+key:                               # tried in order; the next one when the key is taken
+  - "{organization:2}-{description|activity_type:2}-{start_date:year}"
+  - "{organization:2}-{description|activity_type:2}-{start_date:month}"
 fields:
-  - {name: id,                 generated: true}                              # outreach-2026-004
+  - {name: id,                 generated: true}
   - {name: weight,             type: int}                                    # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: activity_type,      required: true, vocab: outreach_activity_type} # community-engagement / consulting-for-industry / ...
   - {name: target_stakeholder, vocab: outreach_stakeholder}                   # general-public / industry / ...

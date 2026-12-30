@@ -32,8 +32,9 @@ _LETTER_SUFFIX = re.compile(r"-[a-z]{1,2}")
 _LETTERS = str.maketrans({"œ": "oe", "æ": "ae", "ø": "o", "ł": "l", "ß": "ss", "’": "'"})
 # "dela" is what is left of "au-delà" once "au" is gone.
 _SMALL_WORDS = frozenset(
-    "a an and as at by for from in into is its of on or the to with "
-    "au aux avec ce ces chez dans de dela des du en et la le les leur leurs ou par pour sa ses son sous sur un une"
+    "a an and are as at by for from in into is its of on or than that the these this those to via with "
+    "au aux avec ce ces chez dans de dela des du en est et la le les leur leurs ou par pour que qui sa ses son sont "
+    "sous sur un une"
     .split()
 )
 

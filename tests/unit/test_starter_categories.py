@@ -2,6 +2,7 @@ from pathlib import Path
 
 import yaml
 
+from parcours.core.keys import KeySettings, key_config_errors
 from parcours.core.schema import load_category_schema
 from parcours.core.translations import load_translations
 from parcours.core.vocab import load_vocab
@@ -137,8 +138,8 @@ def test_press_is_backed_entirely_by_the_citation_export():
     schema = load_category_schema(_CATEGORIES_DIR / "press.yaml")
     assert schema.handler == "publications"
     assert schema.options["json"] == "reference/library.json"
-    assert schema.get_field("citekey").required is True
-    assert schema.field_names() == ["id", "weight", "citekey", "program", "description_en", "description_fr", "comment"]
+    assert schema.key == "given"
+    assert schema.field_names() == ["id", "weight", "program", "description_en", "description_fr", "comment"]
 
 
 def test_teaching_dates_are_a_required_month_precision_range():
@@ -185,7 +186,7 @@ def test_residency_dates_need_at_least_a_month():
 def test_artworks_have_an_optional_short_title_and_series():
     schema = load_category_schema(_CATEGORIES_DIR / "artworks.yaml")
     names = schema.field_names()
-    assert names.index("title_fr") + 1 == names.index("short_title")
+    assert names.index("language") + 1 == names.index("short_title")
     assert names.index("short_title") + 1 == names.index("series")
     assert not schema.get_field("short_title").required and not schema.get_field("series").required
 
@@ -276,17 +277,18 @@ def test_every_starter_category_declares_valid_list_fields():
 
     for path in sorted(_CATEGORIES_DIR.glob("*.yaml")):
         schema = load_category_schema(path)
-        assert schema.list_fields, f"{schema.name} has no list_fields"
+        # review and catalog hold only a citekey, which is always listed.
+        assert schema.list_fields or schema.name in ("review", "catalog"), f"{schema.name} has no list_fields"
         list_columns(schema)  # raises UnknownListField on a bad name
 
 
 def test_organizations_are_keyed_and_typed():
     schema = load_category_schema(_CATEGORIES_DIR / "organizations.yaml")
-    assert schema.field_names() == ["id", "weight", "key", "type", "city", "country", "url", "comment"]
-    assert schema.get_field("key").required
+    assert schema.field_names() == ["id", "weight", "type", "city", "country", "url", "comment"]
+    assert schema.key == "given"
     assert schema.get_field("type").vocab == "organization_type"
     assert schema.get_field("city").glossary == "city" and schema.get_field("country").glossary == "country"
-    assert schema.list_fields == ["key", "type", "city", "country"]
+    assert schema.list_fields == ["type", "city", "country"]
     vocab = load_vocab(_STARTER_DIR / "vocab.yaml")
     assert vocab["organization_type"] == [
         "university", "research-council", "arts-council", "government",
@@ -296,3 +298,24 @@ def test_organizations_are_keyed_and_typed():
 
 def test_starter_grants_declare_no_lookup():
     assert load_category_schema(_CATEGORIES_DIR / "grants.yaml").lookups == []
+
+
+def test_every_starter_category_declares_its_key():
+    given = set()
+    for path in _CATEGORIES_DIR.glob("*.yaml"):
+        schema = load_category_schema(path)
+        assert schema.key is not None, schema.name
+        assert key_config_errors(schema, KeySettings()) == []
+        if schema.key == "given":
+            given.add(schema.name)
+    assert given == {"publications", "press", "review", "catalog", "organizations"}
+
+
+def test_language_field_is_where_two_titles_can_differ():
+    schemas = [load_category_schema(path) for path in _CATEGORIES_DIR.glob("*.yaml")]
+    with_language = {schema.name for schema in schemas if schema.language_field()}
+    assert with_language == {"presentations", "exhibitions", "curatorship", "artworks", "events", "grants"}
+    for schema in schemas:
+        if schema.language_field():
+            names = schema.field_names()
+            assert names[names.index("title_fr") + 1] == "language"

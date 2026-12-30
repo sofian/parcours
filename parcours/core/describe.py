@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .data import load_category_rows
+from .keys import GIVEN
 from .schema import CategorySchema
 
 # Notes left while entering data — `--search` skips them (`parco query`
@@ -41,6 +42,9 @@ class CategoryInfo:
     fields: list[FieldInfo]
     require_one_of: list[list[str]]
     unsearched: list[str]
+    # Where `id` comes from: "given" (typed by hand), key templates tried
+    # in order, or None for random ids (see SPECS.md, "Keys").
+    key: str | list[str] | None = None
 
 
 @dataclass
@@ -50,11 +54,16 @@ class CategorySummary:
     date_field: str | None
 
 
+def _is_generated(schema: CategorySchema, spec) -> bool:
+    """`id` can be typed as soon as the category has readable keys."""
+    return spec.generated and not (spec.name == "id" and schema.key is not None)
+
+
 def _usages(schema: CategorySchema, spec) -> list[str]:
     usages = ["--filter", "--order-by", "--by"]
     if spec.name == schema.default_date_field():
         usages += ["--by year", "--after/--before"]
-    if not spec.generated:
+    if not _is_generated(schema, spec):
         usages.append(f"add/edit --{spec.name}")
     return usages
 
@@ -69,9 +78,9 @@ def describe_category(
         FieldInfo(
             name=spec.name,
             type=spec.type,
-            required=spec.required,
+            required=spec.required or (spec.name == "id" and schema.key == GIVEN),
             required_unless=spec.required_unless,
-            generated=spec.generated,
+            generated=_is_generated(schema, spec),
             vocab=spec.vocab,
             values=list(vocab.get(spec.vocab, [])) if spec.vocab else [],
             glossary=spec.glossary,
@@ -94,6 +103,7 @@ def describe_category(
         fields=fields,
         require_one_of=schema.require_one_of,
         unsearched=[name for name in UNSEARCHED_FIELDS if schema.get_field(name) is not None],
+        key=schema.key,
     )
 
 
