@@ -43,7 +43,7 @@ that later slices can test their migrations on.
 
 ## Phase 1: lighter data by hand
 
-### 1. Readable keys (`planned`)
+### 1. Readable keys (`defined`)
 
 Replace the random six-character ids with keys a person can read and
 type, in the spirit of BibTeX citekeys (`2019-ars-electronica`).
@@ -51,9 +51,10 @@ type, in the spirit of BibTeX citekeys (`2019-ars-electronica`).
 - Each category declares how its keys are built; named key templates can
   be shared by several categories.
 - A row added by hand without a key gets one automatically.
-- A key stays the same once assigned, even if the title is corrected.
+- A key follows corrections by default, unless it was chosen by hand or
+  comes from elsewhere (a citekey, an acronym).
 - Publications keep using their citekey.
-- A migration command converts an existing data repo.
+- The existing data repo is converted once, by a throwaway script.
 
 Why first: keys are how every later slice refers to an entry (links,
 organizations, assistant tools), and a migration costs less the earlier
