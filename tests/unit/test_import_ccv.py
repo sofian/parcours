@@ -1432,3 +1432,21 @@ def test_import_writes_a_repeated_citekey_once(tmp_path):
     rows = (data_dir / "entries" / "publications.csv").read_text(encoding="utf-8").splitlines()[1:]
     assert [row.split(",")[0] for row in rows] == ["smith2020article"]
     assert len(report.flagged) == 1
+
+
+def test_import_flags_records_whose_key_must_be_typed(tmp_path):
+    data_dir = _minimal_data_dir(tmp_path)
+    with open(data_dir / "categories" / "education.yaml", "a", encoding="utf-8") as fh:
+        fh.write("\nkey: given\n")
+    report = plan_import(data_dir, _write_xml(data_dir, """<?xml version="1.0"?>
+        <generic-cv:generic-cv xmlns:generic-cv="http://www.cihr-irsc.gc.ca/generic-cv/1.0.0" lang="en">
+          <section label="Education">
+            <section label="Degrees" recordId="r1">
+              <field label="Degree Type"><lov id="1">Doctorate</lov></field>
+              <field label="Degree Start Date"><value type="YearMonth">2018/9</value></field>
+            </section>
+          </section>
+        </generic-cv:generic-cv>"""))
+    assert report.to_write == []
+    assert report.flagged[0].ccv_label == "Degrees"
+    assert "education" in report.flagged[0].reason and "typed" in report.flagged[0].reason

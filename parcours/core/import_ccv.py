@@ -14,6 +14,7 @@ from .entries import new_id, write_all_rows
 from .handlers import load_handler
 from .handlers.base import HandlerContext
 from .identity import load_identity
+from .keys import GIVEN
 from .repo import load_repo_config
 from .schema import load_all_schemas
 
@@ -837,6 +838,14 @@ def plan_import(data_dir: Path, xml_path: Path) -> ImportReport:
             mapped = map_record(record.element, label, lang, ctx)
         else:
             report.skipped_labels[label] = report.skipped_labels.get(label, 0) + 1
+            continue
+
+        schema = schemas.get(mapped.category)
+        if schema is not None and schema.key == GIVEN and not mapped.fields.get("id"):
+            report.flagged.append(FlaggedRecord(
+                ccv_label=mapped.ccv_label,
+                reason=f"{mapped.category} keys must be typed: add it with `parco add {mapped.category}`",
+            ))
             continue
 
         if mapped.flag:
