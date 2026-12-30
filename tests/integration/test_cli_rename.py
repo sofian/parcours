@@ -25,7 +25,7 @@ def test_rename_changes_one_key(tmp_path, monkeypatch):
 
 def test_rename_says_when_it_did_not_commit(tmp_path, monkeypatch):
     repo = key_repo(tmp_path, monkeypatch, shows=_SHOWS)
-    with open(repo / "entries" / "shows.csv", "a", encoding="utf-8") as fh:
+    with open(repo / "entries" / "shows.csv", "a", encoding="utf-8", newline="\n") as fh:
         fh.write("pending,En cours,,,Oboro,2012\n")
     result = _rename("shows", "x1", "y")
     assert result.exit_code == 0 and "not committed" in result.stdout
