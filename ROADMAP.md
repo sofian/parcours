@@ -60,11 +60,6 @@ Why first: keys are how every later slice refers to an entry (links,
 organizations, assistant tools), and a migration costs less the earlier
 it happens.
 
-- To settle: template syntax and filters (the existing `{field}`
-  templates plus a few filters inspired by Better BibTeX, or something
-  else); what happens on a collision; whether the column is still called
-  `id`; how `organizations`' existing `key` field folds in.
-
 ### 2. Lighter translations and organizations (`planned`)
 
 Shrink `translations.csv` to what really needs translating.
@@ -190,6 +185,11 @@ DOI and citekey matching, and `refresh all`. Designed in `SPECS.md`
 ### 10. Skills section (`planned`)
 
 The grouped view that turns one row per skill into a CV section.
+
+### 10b. Original titles (`planned`)
+
+Show a work's original title next to its translation on a CV, using the
+`language` recorded since slice 1.
 
 ### 11. DOCX output (`planned`)
 

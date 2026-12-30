@@ -83,20 +83,14 @@ plus CV-specific fields the export doesn't track.
   between e.g. publications and grants). Two soft links by plain text
   value are allowed (see Category schemas): `titles_in:`, a field
   holding `;`-separated titles from another category, and `lookups:`,
-  a read-only column taken from another category's row by its `key`
+  a read-only column taken from another category's row by its `id`
   (e.g. a grant's funder type from `organizations`). Lint only warns
   when either finds no match.
-- **IDs:** a bare 6-hex-character random token (e.g. `a3f9c2`), generated
-  by `parco add` via Python's `secrets` module and re-rolled on the
-  (astronomically unlikely) collision against existing ids already in
-  that category's CSV. No category prefix and no year: the category is
-  already established by which CSV the row lives in and is always shown
-  alongside the id in any output (lint issues, error messages), so a
-  prefix would be redundant; a year would misleadingly suggest the id
-  encodes the entry's own date rather than just when it was created.
-  Exists for internal stability (git history, future cross-referencing)
-  — users never need to type or remember them; all interaction is via
-  substring search (`parco edit publications --search "..."`).
+- **IDs:** every row's `id` is a readable key, unique within its
+  category ignoring case, built from the category's templates or typed
+  by hand (see Keys, below). A category without a `key:` gets bare
+  6-hex-character random tokens (e.g. `a3f9c2`) instead. The category is
+  never part of the key: it is always shown alongside it.
 - **Controlled vocabularies:** `vocab.yaml` — one list per constrained
   field (`publication_type`, `publication_status`, `grant_role`,
   `degree_status`, etc. — see the full compiled draft under vocab.yaml,
@@ -142,9 +136,9 @@ schema may also name a custom handler by dotted import path
   naming `publications` in the core. Importers/refreshers likewise name
   their target category in config.
 - **Zotero-citekey resolution is a shared capability, not exclusive to
-  `publications`.** Any category whose schema declares a `citekey`
-  field plus Zotero `options` (bib/json paths) gets it resolved against
-  the export and becomes `Citable`.
+  `publications`.** Any category using that handler, with Zotero
+  `options` (bib/json paths), has its `id` (the citekey, `key: given`)
+  resolved against the export and becomes `Citable`.
 - **The `publications` handler is reused by categories other than
   `publications`.** `review`, `catalog` and `press` also use
   `handler: publications` — not just the shared citekey capability, but
@@ -194,7 +188,8 @@ One file per category at `categories/<name>.yaml` in the data repo.
 Field keys: `name`, `type` (`string` default, `int`, `number`, `bool`,
 `text`, `date`, `person_list`), `required`, `vocab`, `default`,
 `generated`, `precision` (`date` fields only), `glossary`,
-`required_unless` (see below). `date` fields always
+`required_unless`, `language_of` (see below). Beside `fields`, `key` and
+`key_rename` say how `id` is built (see Keys). `date` fields always
 hold ISO partial dates (`2024`, `2024-09`, `2024-09-30`) — `precision`
 sets the **minimum** acceptable granularity (`year`, `month`, or
 `day`), never a maximum: a field declared `precision: year` still
@@ -334,8 +329,13 @@ category, `;`-separated (exhibitions' `artworks`). Lint warns, never
 errors, on a title matching no `title`, `short_title` or `series` value
 there (or a language variant such as `title_en`), ignoring case.
 
+**`language_of: <field>`**: the field (`language`, on presentations,
+exhibitions, curatorship, artworks, events and grants) says which
+language the entry's title was first written in. It matters only when
+the row holds two different titles; see Keys.
+
 **`lookups:`** (schema-level, beside `fields` and `dedup`): read-only
-columns taken from another category's row by key.
+columns taken from another category's row by its `id`.
 
 ```yaml
 lookups:
@@ -343,17 +343,92 @@ lookups:
 ```
 
 The grant's `funder_type` is the `type` of the `organizations` row whose
-`key` equals the grant's `funder` (both stripped; the first row wins on a
+`id` equals the grant's `funder` (both stripped; the first row wins on a
 duplicate key). Never stored in the CSV: like `amount_cad`, it is a
 derived field, so `stats --by/--filter`, `list --filter`/`--order-by`,
 `parco schema` (which offers the target field's vocab) and `parco query`
 (a `LEFT JOIN` in the category's view) all see it. A blank `match` value,
 or one with no target row, gives no value; lint warns on the latter and
-reports a lookup naming an unknown table, a target with no `key` field
+reports a lookup naming an unknown table, a target with no `id` field
 or an unknown target field as an error. `name` must not clash with a
 field and `match` must be one. Lookups are one hop: the target `field`
 is a stored field. Declared apart from `fields` because nothing about a
 lookup is typed in the wizard or written to the CSV.
+
+### Keys
+
+Each category's `key:` says how its rows' `id` is built (`core/keys.py`):
+
+```yaml
+# categories/exhibitions.yaml
+key: titled                 # a shared template, from parco.yaml
+
+# categories/teaching.yaml
+key: ["{course_label}-{start_date:year}", "{course_label}-{start_date:month}"]
+
+# categories/publications.yaml
+key: given                  # comes from elsewhere: typed by hand
+
+# parco.yaml — these are the defaults, and what `parco init` writes
+keys:
+  language: en              # when an entry doesn't say (en | fr)
+  rename: auto              # auto | manual
+  templates:
+    titled:
+      - "{title|event|venue:2}-{start_date:year}"
+      - "{title|event|venue:2}-{event|venue:2}-{start_date:year}"
+```
+
+Generated keys are lowercase ASCII words joined by hyphens
+(`village-numerique-2024`), about 30 characters with the shipped
+templates. Typed keys are kept as written and may contain anything
+except `;`, line breaks and spaces at either end.
+
+**Templates** use the same `{field}` placeholders as `views.yaml`,
+including `{a|b|c}` fallbacks and bilingual names, plus an optional
+filter:
+
+| Filter | Result |
+|---|---|
+| `:2` (any number) | first 2 significant words, before any subtitle |
+| `:year`, `:month` | `2024`, `2024-09` |
+| `:last` | a person's family name: the part before a comma, else the last word |
+| none | the whole value |
+
+Small English and French words (the, of, de, la…) and elisions (`l'`,
+`d'`) aren't significant, unless the title has nothing else. A word
+already in the key is not repeated. A blank field leaves no stray
+hyphen, and a key with nothing left is the category's name. A subtitle
+starts at a colon or at a dash with spaces around it.
+
+**A key already taken**: the templates of a list are tried in order, then
+`-b`, `-c`… is added to the last one. The existing entry keeps its key.
+
+**Language**: bilingual fields resolve in the row's `language`, else
+`keys.language`, and fall back to the other language when blank.
+
+**Renaming**: keys follow corrections by default. A key is *automatic*
+when the category's templates give it for the row as it was before the
+edit, letter suffix included; any other key was chosen by someone and is
+left alone, so no extra column is needed. When an edit makes an automatic
+key outdated, the wizard offers the new key (Enter), the current one, or
+another. A key kept this way no longer matches its templates, so it
+counts as chosen from then on. `keys.rename: manual`, or a category's own
+`key_rename: auto|manual`, changes the default; `given` keys never
+follow.
+
+`parco rename <category> --auto` (or `--all --auto`) is for changes made
+in the CSV or to a template. It lists every key its templates no longer
+give, hand-chosen ones included, since the old values are gone, then asks
+to apply all, choose one by one, or stop.
+
+Every change of an existing `id` goes through `entries._with_new_ids`.
+Nothing propagates yet: renaming a row other categories look up warns how
+many entries still refer to the old key. Several rows sharing an id (only
+possible by hand-editing the CSV) are refused by `edit`, `rename` and
+`delete`, and reported by lint.
+
+A category with no `key:` keeps random ids, so a custom one works without.
 
 ### CCV export structure (documented from a real export)
 
@@ -588,6 +663,7 @@ rather than repeated in every affected category's own notes.
 ```yaml
 name: publications
 handler: publications
+key: given                         # typed on `add`, never generated or renamed
 options:
   bib: reference/library.bib        # Better BibTeX auto-exports; absolute or
   json: reference/library.json      # relative to the data repo
@@ -597,9 +673,8 @@ options:
     chapter: book-chapter
     book: book
 fields:
-  - {name: id,       generated: true}                       # pub-2026-004
+  - {name: id,       generated: true}    # the citekey, typed on `add`: must resolve in the export
   - {name: weight,   type: int}                             # optional; higher = appears earlier, refines/overrides date-based ordering
-  - {name: citekey,  required: true}                        # must resolve in the export
   - {name: status,   required: true, vocab: publication_status}
   - {name: selection, vocab: selection}                    # invited / refereed / organized — blank = not decided
   - {name: featured, type: bool}                            # "selected publications"
@@ -607,7 +682,7 @@ fields:
   - {name: note_fr,  type: text}
 ```
 
-- The CSV holds only the citekey and CV-only fields. Title, authors,
+- The CSV holds only the citekey (its `id`) and CV-only fields. Title, authors,
   year, venue, DOI and CV `type` (via `type_map`) are read from the
   exported CSL-JSON and joined on the citekey when building views. This
   is a join between the CSV and the export, not between tables.
@@ -628,7 +703,8 @@ fields:
   The export location is configurable (there is no fixed default);
   files inside the data repo are versioned and synced with it, files
   outside are not.
-- **Dedup:** same citekey already in the CSV → `duplicate`; different
+- **Dedup:** the same citekey twice in one category is refused, like any
+  key (it may appear in two categories); a different
   citekey with the same DOI as an existing row → `duplicate` (usually a
   doubled Zotero item); fuzzy title + same year → `duplicate` (weaker
   secondary signal).
@@ -657,11 +733,16 @@ fields:
 ```yaml
 name: grants
 handler: generic
+key:                               # tried in order; the next one when the key is taken
+  - "{short_title|title|program:2}-{funder:2}-{start_date:year}"
+  - "{title|program:3}-{funder:2}-{start_date:year}"
 fields:
-  - {name: id,           generated: true}                   # grant-frqsc-2026
+  - {name: id,           generated: true}
   - {name: weight,       type: int}                         # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: title_en}
   - {name: title_fr}
+  - {name: language, vocab: language, language_of: title}   # the original's, when the two titles differ; the key uses it
+  - {name: short_title}                                      # the project's usual name, if shorter; only used for the key
   - {name: funder,       required: true, glossary: organization}  # free text
   - {name: program,      glossary: program}                  # e.g. "Concept to Realization"
   - {name: role,         required: true, vocab: grant_role, glossary: grant_role}  # PI / co-PI / co-applicant / collaborator
@@ -708,8 +789,11 @@ dedup:
 ```yaml
 name: service
 handler: generic
+key:                               # tried in order; the next one when the key is taken
+  - "{organization:2}-{detail|role:2}-{start_date:year}"
+  - "{organization:2}-{detail|role:2}-{start_date:month}"
 fields:
-  - {name: id,           generated: true}                       # svc-2026-004
+  - {name: id,           generated: true}
   - {name: weight,       type: int}                             # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: type,         required: true, vocab: service_type}   # graduate-examination / funding-review / manuscript-review / volunteer / membership / committee / program-development
   - {name: role,         required: true, glossary: role}        # free text — CCV's own Role field is a controlled list for some
@@ -763,8 +847,11 @@ dedup:
 ```yaml
 name: outreach
 handler: generic
+key:                               # tried in order; the next one when the key is taken
+  - "{organization:2}-{description|activity_type:2}-{start_date:year}"
+  - "{organization:2}-{description|activity_type:2}-{start_date:month}"
 fields:
-  - {name: id,                 generated: true}                              # outreach-2026-004
+  - {name: id,                 generated: true}
   - {name: weight,             type: int}                                    # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: activity_type,      required: true, vocab: outreach_activity_type} # community-engagement / consulting-for-industry / ...
   - {name: target_stakeholder, vocab: outreach_stakeholder}                   # general-public / industry / ...
@@ -793,11 +880,15 @@ dedup:
 ```yaml
 name: artworks
 handler: generic
+key:                               # tried in order; the next one when the key is taken
+  - "{short_title|title:2}-{date:year}"
+  - "{title}-{date:year}"
 fields:
-  - {name: id,             generated: true}                     # artwork-2026-004
+  - {name: id,             generated: true}
   - {name: weight,         type: int}                           # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: title_en}
   - {name: title_fr}                                             # usually only one filled — see require_one_of
+  - {name: language, vocab: language, language_of: title}   # the original's, when the two titles differ; the key uses it
   - {name: short_title}                                          # the name the work usually goes by, if shorter than its title
   - {name: series}                                               # the project several works belong to
   - {name: role,           required: true, vocab: artwork_role, default: author}  # author / collaborator
@@ -866,8 +957,11 @@ dedup:
 ```yaml
 name: students
 handler: generic
+key:                               # tried in order; the next one when the key is taken
+  - "{student_name:last}-{supervision_start_date:year}"
+  - "{student_name}-{supervision_start_date:year}"
 fields:
-  - {name: id,                     generated: true}                       # student-2026-004
+  - {name: id,                     generated: true}
   - {name: weight,                 type: int}                             # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: student_name,           required: true}                        # free text
   - {name: role,                   required: true, vocab: student_role}   # principal-supervisor / co-supervisor
@@ -905,8 +999,11 @@ dedup:
 ```yaml
 name: teaching
 handler: generic
+key:                               # tried in order; the next one when the key is taken
+  - "{course_label}-{start_date:year}"
+  - "{course_label}-{start_date:month}"
 fields:
-  - {name: id,           generated: true}                # teaching-2026-004
+  - {name: id,           generated: true}
   - {name: weight,       type: int}                      # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: course_label, required: true}                 # e.g. EDM1600, COM1001 — CCV has no equivalent, filled in manually
   - {name: title_en}
@@ -941,11 +1038,13 @@ dedup:
 ```yaml
 name: presentations
 handler: generic
+key: titled                        # a shared template, in parco.yaml
 fields:
-  - {name: id,        generated: true}                                  # presentation-2026-004
+  - {name: id,        generated: true}
   - {name: weight,    type: int}                                        # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: title_en}
   - {name: title_fr}                                                    # usually only one filled
+  - {name: language, vocab: language, language_of: title}   # the original's, when the two titles differ; the key uses it
   - {name: event_en}
   - {name: event_fr}                                                    # the edition, as cited — e.g. "ISEA2020", "92e Congrès de l'Acfas"; usually only one filled
   - {name: session_en}
@@ -1098,14 +1197,14 @@ dedup:
 ```yaml
 name: press
 handler: publications
+key: given                         # typed on `add`, never generated or renamed
 options:
   bib: reference/library.bib
   json: reference/library.json
 fields:
-  - {name: id,           generated: true}                    # press-2026-004
-  - {name: weight,       type: int}                          # optional; higher = appears earlier, refines/overrides date-based ordering
-  - {name: citekey,      required: true}                     # must resolve in the export, same rule as publications —
+  - {name: id,           generated: true}    # the citekey, typed on `add`: must resolve in the export;
                                                                # date, title, author and outlet all come from there
+  - {name: weight,       type: int}                          # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: program}                                            # free text — the specific show/program, if any
                                                                # (blank for print/text pieces)
   - {name: description_en}
@@ -1114,7 +1213,7 @@ fields:
 
 - Zotero-backed like `review` and `catalog`: every press item, broadcast
   ones included, is expected to be in the citation export, so the date,
-  title, author and outlet aren't stored here. The CSV holds a citekey
+  title, author and outlet aren't stored here. The CSV holds a citekey (its `id`)
   plus what CSL-JSON has no field for: `program` and the descriptions.
 - `build` reads an outlet from `container-title`, then `collection-title`,
   then `publisher`, and an author from `author`, then `editor`, `director`
@@ -1139,13 +1238,13 @@ fields:
 ```yaml
 name: review
 handler: publications
+key: given                         # typed on `add`, never generated or renamed
 options:
   bib: reference/library.bib
   json: reference/library.json
 fields:
-  - {name: id,       generated: true}       # review-2026-004
+  - {name: id,       generated: true}    # the citekey, typed on `add`: must resolve in the export
   - {name: weight,   type: int}             # optional; higher = appears earlier, refines/overrides date-based ordering
-  - {name: citekey,  required: true}        # must resolve in the export, same rule as publications
 ```
 
 A review of your work, authored by someone else — same shape as
@@ -1159,13 +1258,13 @@ contributions, not third-party reception of them) — Zotero-only.
 ```yaml
 name: catalog
 handler: publications
+key: given                         # typed on `add`, never generated or renamed
 options:
   bib: reference/library.bib
   json: reference/library.json
 fields:
-  - {name: id,       generated: true}       # catalog-2026-004
+  - {name: id,       generated: true}    # the citekey, typed on `add`: must resolve in the export
   - {name: weight,   type: int}             # optional; higher = appears earlier, refines/overrides date-based ordering
-  - {name: citekey,  required: true}
 ```
 
 An exhibition/museum catalog that documents your work as part of an
@@ -1177,8 +1276,9 @@ you. Same reasoning and handler reuse as `review`. No CCV equivalent.
 ```yaml
 name: education
 handler: generic
+key: "{organization:2}-{degree_type}-{start_date:year}"
 fields:
-  - {name: id,                generated: true}                       # edu-2026-004
+  - {name: id,                generated: true}
   - {name: weight,            type: int}                             # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: degree_type,       required: true, vocab: degree_type}     # bachelors / bachelors-honours / masters / doctorate / postdoc — shared vocab with students
   - {name: degree_name_en,    required: true}
@@ -1220,8 +1320,11 @@ dedup:
 ```yaml
 name: positions
 handler: generic
+key:                               # tried in order; the next one when the key is taken
+  - "{organization:2}-{start_date:year}"
+  - "{organization:2}-{title:2}-{start_date:year}"
 fields:
-  - {name: id,               generated: true}                       # pos-2026-004
+  - {name: id,               generated: true}
   - {name: weight,           type: int}                             # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: type,             required: true, vocab: position_type}   # academic / non-academic / affiliation
   - {name: title_en}
@@ -1284,8 +1387,11 @@ dedup:
 ```yaml
 name: recognitions
 handler: generic
+key:                               # tried in order; the next one when the key is taken
+  - "{name:2}-{date:year}"
+  - "{name:2}-{organization:2}-{date:year}"
 fields:
-  - {name: id,               generated: true}                          # award-2026-004
+  - {name: id,               generated: true}
   - {name: weight,           type: int}                                # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: recognition_type, required: true, vocab: recognition_type}   # citation / distinction / prize
   - {name: name_en}
@@ -1342,11 +1448,13 @@ see the bullet below.
 ```yaml
 name: exhibitions
 handler: generic
+key: titled                        # a shared template, in parco.yaml
 fields:
-  - {name: id,           generated: true}                          # exh-2026-004
+  - {name: id,           generated: true}
   - {name: weight,       type: int}                                # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: title_en}
   - {name: title_fr}                                                # usually only one filled
+  - {name: language, vocab: language, language_of: title}   # the original's, when the two titles differ; the key uses it
   - {name: event, glossary: organization}                              # free text — festival/series, e.g. "MUTEK Forum"
   - {name: venue, glossary: organization}                              # free text — hosting institution, e.g. "National Gallery"
   - {name: city,         required: true, glossary: city}
@@ -1421,11 +1529,13 @@ artist, so it gets its own table rather than a `role` field mixed into
 ```yaml
 name: curatorship
 handler: generic
+key: titled                        # a shared template, in parco.yaml
 fields:
-  - {name: id,           generated: true}                          # cur-2026-004
+  - {name: id,           generated: true}
   - {name: weight,       type: int}                                # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: title_en}
   - {name: title_fr}
+  - {name: language, vocab: language, language_of: title}   # the original's, when the two titles differ; the key uses it
   - {name: event, glossary: organization}
   - {name: venue, glossary: organization}
   - {name: city,         required: true, glossary: city}
@@ -1450,11 +1560,13 @@ rather than as presenter.
 ```yaml
 name: events
 handler: generic
+key: titled                        # a shared template, in parco.yaml
 fields:
   - {name: id,            generated: true}
   - {name: weight,        type: int}                                # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: title_en}
   - {name: title_fr}                                                # the event's own name — usually only one filled
+  - {name: language, vocab: language, language_of: title}   # the original's, when the two titles differ; the key uses it
   - {name: event_en}
   - {name: event_fr}                                                # enclosing event, if any (e.g. a colloquium inside a congress)
   - {name: series}                                                  # the recurring event it's an edition of, if any — for grouping and counting, not displayed
@@ -1509,8 +1621,11 @@ organization name doubles as the program name).
 ```yaml
 name: residencies
 handler: generic
+key:                               # tried in order; the next one when the key is taken
+  - "{organization:2}-{start_date:year}"
+  - "{organization:2}-{start_date:month}"
 fields:
-  - {name: id,           generated: true}                       # res-2026-004
+  - {name: id,           generated: true}
   - {name: weight,       type: int}                             # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: organization, required: true, glossary: organization}  # free text — e.g. "Hexagram", "LABoral"
   - {name: city,         required: true, glossary: city}
@@ -1530,8 +1645,9 @@ section (6 entries).
 ```yaml
 name: software
 handler: generic
+key: "{title:2}-{start_date:year}"
 fields:
-  - {name: id,             generated: true}                       # sw-2026-004
+  - {name: id,             generated: true}
   - {name: weight,         type: int}                             # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: role,           required: true, vocab: software_role}   # lead-developer / co-developer / developer / contributor
   - {name: title,          required: true}                         # project name, e.g. "Plaquette" — a proper noun, no translation
@@ -1564,7 +1680,7 @@ dedup:
 
 Recurring institutions referenced from other categories (funders,
 venues, employers), entered once with what other rows look up about
-them. Each row's `key` is the short value other categories store
+them. Each row's `id` is the short value other categories store
 (often an acronym such as `SSHRC`); the EN/FR names stay in
 `translations.csv` as `organization` glossary rows with that same id,
 so the glossary and the lookup share one key. No CCV equivalent and no
@@ -1573,19 +1689,16 @@ starter view: it is reference data for `lookups:`, not a CV section.
 ```yaml
 name: organizations
 handler: generic
+key: given                         # typed on `add`, never generated or renamed
 fields:
-  - {name: id,      generated: true}
+  - {name: id,      generated: true}    # the value other categories store (e.g. a funder's acronym); also its `organization` id in translations.csv, which holds the EN/FR names
   - {name: weight,  type: int}
-  - {name: key,     required: true}                     # the value other categories store; also its `organization` glossary id
   - {name: type,    vocab: organization_type}           # university / research-council / arts-council / government / foundation / cultural-organization / company / other
   - {name: city,    glossary: city}
   - {name: country, glossary: country}
   - {name: url}
   - {name: comment, type: text}
-dedup:
-  - when: [{exact: key}]
-    as: duplicate
-list_fields: [key, type, city, country]
+list_fields: [type, city, country]
 ```
 
 - The starter grants schema declares no lookup; a data repo adds
@@ -1607,8 +1720,11 @@ too).
 ```yaml
 name: skills
 handler: generic
+key:                               # tried in order; the next one when the key is taken
+  - "{name:2}"
+  - "{name:2}-{category}"
 fields:
-  - {name: id,        generated: true}                        # skill-2026-004
+  - {name: id,        generated: true}
   - {name: weight,    type: int}                              # optional; higher = appears earlier — the ordering mechanism here, since skills have no dates at all
   - {name: category,  required: true, vocab: skill_category}   # expertise / programming / framework / platform / software / spoken-language / other
   - {name: name_en}                                             # untranslated technical terms just go here, name_fr left blank
@@ -1811,6 +1927,8 @@ Amounts can be converted to a reporting currency, mainly for statistics.
   duplicating them.
 
 ## vocab.yaml (draft)
+
+`language: [en, fr]` lists what a title can first have been written in.
 
 Compiled from every `vocab:` reference across the 20 category schemas.
 Two lists were found to disagree between two schemas that are meant to
@@ -2098,9 +2216,9 @@ a blank field (`"{funder} — {role}"` with no role renders `FRQSC`, not
 
 **Zotero-backed views (`publications`, `review`, `catalog`):** these
 categories' `fields` templates reference the *resolved Zotero CSL-JSON
-record*, not raw CSV columns — the row itself only really has `id` and
-`citekey`. Before running the generic `{field}` template substitution
-on such a row, `build` resolves `citekey` via the schema's own handler
+record*, not raw CSV columns — the row itself only really has its `id`, the
+citekey. Before running the generic `{field}` template substitution
+on such a row, `build` resolves it via the schema's own handler
 (`PublicationsHandler.resolve()`, the same shared capability `parco
 lint` already uses to validate citekeys) and merges a normalized subset
 of the CSL-JSON record into the row under fixed keys the template
@@ -2219,7 +2337,7 @@ skills-text:                               # expertise / other
   way `rendercv`/Pandoc are.
 - **Zotero + Better BibTeX auto-export** keeps a `.bib`/CSL-JSON file
   continuously in sync on disk — no manual export step required.
-  Publications CSV stores a citekey (linking to the Zotero/BBT record)
+  Publications CSV stores a citekey as its `id` (linking to the Zotero/BBT record)
   plus fields Zotero doesn't track (CV-relevant flags). Grant
   association is deferred along with cross-references generally (see
   Explicitly deferred / out of scope for v1).
@@ -2778,6 +2896,8 @@ be pure duplication.
 parco add <category>                       # interactive wizard, one field at a time
 parco add <category> --field value ...     # flags pre-fill wizard defaults, don't replace it
 parco edit <category> --search "<text>"    # substring search, pick from numbered matches
+parco rename <category> <old> <new>        # change one key (see Keys, under Category schemas)
+parco rename <category>|--all --auto       # bring outdated keys in line with their templates
 parco delete <category> --search "<text>"  # confirm once; git history is the undo mechanism
 parco list <category>                             # read-only: a table of the category's list_fields
 parco list <category> --fields <a,b,c>|all [--lang en|fr]  # other columns, for this call only
@@ -2821,7 +2941,7 @@ naming which categories *do* support it, derived dynamically rather
 than hardcoded, rather than a confusing empty/garbled attempt. A row
 whose citekey
 doesn't resolve in Zotero prints a clear inline note in its place
-(`[citekey 'xyz' not found in Zotero]`) instead of blocking the rest of
+(`[citekey 'xyz' not found in citation export]`) instead of blocking the rest of
 the listing — matches this codebase's general "never let one bad row
 stop the others" posture (e.g. `build`'s Zotero merge leaves fields
 blank rather than crashing).
@@ -2853,9 +2973,11 @@ citation instead (style from `--style`, else `parco.yaml`'s
 `--view`/`--lang` with any other format exit with an error.
 
 Wizard behavior:
-- Walks the schema's fields in declared order; `generated` fields (`id`)
-  are skipped entirely, assigned automatically (see IDs, under Data
-  layer). `weight` is the one exception: every schema conventionally
+- Walks the schema's fields in declared order. The key comes last, just
+  before the review screen, filled with the proposed one (`--id` pre-fills
+  another); for a `key: given` category it comes first, with no default on
+  `add`. A category without `key:` gets no key prompt. A `language_of`
+  field is asked only when the entry has two different titles. `weight` is the one exception: every schema conventionally
   declares it right after `id` (for CSV column layout, so it's easy to
   spot in a spreadsheet), but that's not a sensible prompting order —
   the wizard always asks about it last, regardless of its declared
@@ -2911,7 +3033,7 @@ high-confidence matches, flag ambiguous ones for review rather than
 blocking the whole run).
 
 ### Auto-commit (per-write, not the same thing as `sync`) — conditional on a clean file
-Every `add`/`edit`/`delete` that reaches a write commits it to the data
+Every `add`/`edit`/`rename`/`delete` that reaches a write commits it to the data
 repo immediately — `git add entries/<category>.csv && git commit -m "..."` —
 because git history *is* the undo mechanism (see Behavioral requirements
 in CLAUDE.md; no soft-delete exists anywhere in this tool). This is a
@@ -2919,7 +3041,9 @@ plain local commit with no remote interaction, owned by `entries.py`
 itself (not `sync.py`, which is the separate, larger, future piece that
 reconciles remotes and prompts "Sync anyway? [y/N]"). Commit messages
 are generated, not user-authored: `Added <category> entry <id>`,
-`Edited <category> entry <id>`, `Deleted <category> entry <id>`.
+`Edited <category> entry <id>` (with ` (was <old id>)` when the edit also
+renamed it), `Renamed <category> entry <old> to <new>` (`Renamed 3
+<category> entries` for several), `Deleted <category> entry <id>`.
 
 **Exception — the target file was already dirty before this write**
 (e.g. `parco import` left uncommitted rows pending review, or the user
@@ -3037,7 +3161,8 @@ confident Zotero match (fuzzy title, reusing
 within 1 year counts as a match, since a CV's own recorded year and
 Zotero's `issued` date commonly disagree by one, e.g. an
 accepted/presented year vs. an actual publication year; a confident
-match writes the row with that citekey, no match flags it as "needs a
+match writes the row with that citekey as its `id` — or flags it when
+the category already has it — and no match flags it as "needs a
 Zotero citekey"). More than one fuzzy hit is ambiguous unless exactly
 one of them has the identical title once case, spacing before
 punctuation, and a trailing period are normalized — a real thesis
@@ -3072,11 +3197,15 @@ parco lint <category>      # check one table
 parco lint --fix           # only unambiguous fixes (e.g. whitespace) — never guesses vocab/translation values
 ```
 `--fix` currently generates an `id` for every row that has none (rows
-typed straight into a CSV), commits each file it changed the way `add`
-does, then lints. A CSV that is open in LibreOffice (a `.~lock.<name>#`
+typed straight into a CSV) and reports `key: given` rows, whose key must
+be typed. It never renames. It commits each file it changed the way `add`
+does, then lints. `--fix-interactive` proposes a new key as `edit` does
+when a fix changes what the key is built from. A CSV that is open in LibreOffice (a `.~lock.<name>#`
 next to it) is left alone and reported. Plain `lint` reports a row with
 no `id` as an error pointing at `--fix`.
-Checks: vocab conformance, `translations.csv` completeness against all profile
+Checks: keys (missing, badly formed, or used twice ignoring case; a
+`key:` naming an unknown template, field or filter; and, as a warning,
+two different titles with no `language`), vocab conformance, `translations.csv` completeness against all profile
 section ids, date sanity, required fields non-blank, (warning) a
 `glossary:`-backed field's value with no matching `translations.csv`
 entry (see Translations), and (warning) money amounts whose month has

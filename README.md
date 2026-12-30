@@ -32,7 +32,7 @@ CSV files (source of truth, git-tracked)
         └──► (future) MCP-DuckDB server ──► read-only chatbot
 ```
 
-Bibliographic metadata lives in [Zotero](https://www.zotero.org/) (kept in sync on disk with Better BibTeX auto-export). The publications CSV stores a citekey linking to it, plus CV-specific fields Zotero doesn't track.
+Bibliographic metadata lives in [Zotero](https://www.zotero.org/) (kept in sync on disk with Better BibTeX auto-export). The publications CSV uses the citekey as each entry's key, plus CV-specific fields Zotero doesn't track.
 
 ## Installation
 
@@ -63,6 +63,8 @@ parco init ~/my-cv
 parco add publications
 parco edit grants --search "FRQSC"
 parco delete presentations --search "ACFAS"
+parco rename exhibitions marees-2022 marees-galerie   # change an entry's key
+parco rename --all --auto           # fix keys left behind by hand edits
 parco list                          # no category given: shows what's available
 parco list artworks --order-by date --desc
 
@@ -98,6 +100,8 @@ parco list exhibitions --format text      # one readable line per entry, through
 ```
 
 `add`/`edit`/`delete`/`list` never hardcode a category list — `categories/*.yaml` in your data repo defines what exists. `parco schema` shows what's there, every command lists the available categories if you omit one, and a mistyped category or field name gets a "Did you mean …?" suggestion with the valid choices. `add`/`edit` also accept `--field value` flags to pre-fill the wizard (e.g. `parco add grants --funder FRQSC`) without skipping it. `stats`' `--by year` special-case only applies to categories with a real local date field — the shipped `publications` schema keeps its dates in Zotero rather than a local column, so use a category like `grants` for that example.
+
+Every entry has a readable key, such as `village-numerique-2024`, built from its title and year. The wizard proposes it, and you can type your own instead. When you correct a title or a date, it offers the matching key, except for one you chose yourself. Each category's `key:` line sets the recipe (see "Keys" in [`SPECS.md`](SPECS.md)).
 
 **Not built yet** — designed in [`SPECS.md`](SPECS.md) but not implemented:
 
