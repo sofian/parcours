@@ -1,4 +1,4 @@
-"""Row-level add/edit/delete for a category's CSV: id generation, the
+"""Row-level add/edit/rename/delete for a category's CSV: its keys, the
 actual CSV rewrite, and the per-write auto-commit to the data repo (see
 SPECS.md, "Data entry" and "Auto-commit"). Core layer: no prompting or
 printing — the CLI wizard owns all of that."""
@@ -6,10 +6,15 @@ printing — the CLI wizard owns all of that."""
 import csv
 import secrets
 import subprocess
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .data import category_csv_path, load_category_rows
+from .keys import (
+    GIVEN, KeySettings, is_automatic, key_problem, load_key_settings, propose_key, renames_automatically,
+)
+from .repo import load_repo_config
 from .schema import CategorySchema
 
 _ID_BYTES = 3  # secrets.token_hex(3) -> 6 hex characters
@@ -27,12 +32,59 @@ class CommitFailed(Exception):
     the time this is raised."""
 
 
-def generate_id(data_dir: Path, category_name: str) -> str:
-    existing_ids = {row.get("id") for row in load_category_rows(data_dir, category_name)}
-    while True:
-        candidate = secrets.token_hex(_ID_BYTES)
-        if candidate not in existing_ids:
-            return candidate
+class KeyRequired(Exception):
+    """Raised when a `key: given` category gets a new entry without a key."""
+
+
+class InvalidKey(ValueError):
+    """Raised for a key that is taken, blank or badly formed. Nothing has
+    been written."""
+
+
+class AmbiguousKey(Exception):
+    """Raised when several rows share the id to act on, which only a hand
+    edit of the CSV can cause (`parco lint` reports it)."""
+
+
+def key_settings(data_dir: Path) -> KeySettings:
+    return load_key_settings(load_repo_config(data_dir))
+
+
+def new_id(data_dir: Path, schema: CategorySchema, row: dict, taken: Iterable[str]) -> str:
+    """A free id for a new row: from the category's key templates, or
+    random when it has none."""
+    if schema.key == GIVEN:
+        raise KeyRequired(f"{schema.name}: a key must be typed for each entry")
+    taken = set(taken)
+    if schema.key is not None:
+        return propose_key(schema, key_settings(data_dir), row, taken)
+    while (candidate := secrets.token_hex(_ID_BYTES)) in taken:
+        pass
+    return candidate
+
+
+def _check_exists_once(schema: CategorySchema, rows: list[dict], row_id: str) -> None:
+    count = sum(row.get("id") == row_id for row in rows)
+    if not count:
+        raise EntryNotFound(f"No {schema.name} entry with id '{row_id}'")
+    if count > 1:
+        raise AmbiguousKey(
+            f"{count} {schema.name} entries share the id '{row_id}': give each its own in entries/{schema.name}.csv"
+        )
+
+
+def _with_new_ids(schema: CategorySchema, rows: list[dict], renames: dict[str, str]) -> list[dict]:
+    """`rows` with every `{old: new}` applied at once, so that keys can
+    swap or chain. The only code that changes an existing id."""
+    for old in renames:
+        _check_exists_once(schema, rows, old)
+    taken = [row.get("id") for row in rows if row.get("id") not in renames]
+    for new in renames.values():
+        problem = key_problem(new, taken)
+        if problem:
+            raise InvalidKey(problem)
+        taken.append(new)
+    return [{**row, "id": renames.get(row.get("id"), row.get("id"))} for row in rows]
 
 
 def write_all_rows(csv_path: Path, fieldnames: list[str], rows: list[dict]) -> None:
@@ -89,12 +141,17 @@ def git_commit(data_dir: Path, filename: str, message: str, was_already_dirty: b
     return True
 
 
-def add_entry(data_dir: Path, schema: CategorySchema, values: dict) -> dict:
-    row_id = generate_id(data_dir, schema.name)
+def add_entry(data_dir: Path, schema: CategorySchema, values: dict, key: str | None = None) -> dict:
+    """`key` is the one the user typed or accepted; None generates it."""
+    rows = load_category_rows(data_dir, schema.name)
+    taken = [row.get("id") for row in rows]
+    row_id = new_id(data_dir, schema, values, taken) if key is None else key
+    problem = key_problem(row_id, taken)
+    if problem:
+        raise InvalidKey(problem)
     row = {"id": row_id, **values}
     filename = category_csv_path(data_dir, schema.name).relative_to(data_dir).as_posix()
 
-    rows = load_category_rows(data_dir, schema.name)
     rows.append(row)
     was_already_dirty = is_file_dirty(data_dir, filename)
     write_all_rows(category_csv_path(data_dir, schema.name), schema.field_names(), rows)
@@ -102,24 +159,71 @@ def add_entry(data_dir: Path, schema: CategorySchema, values: dict) -> dict:
     return row
 
 
-def edit_entry(data_dir: Path, schema: CategorySchema, row_id: str, values: dict) -> dict:
+def edit_entry(
+    data_dir: Path, schema: CategorySchema, row_id: str, values: dict, new_id: str | None = None
+) -> dict:
+    """`new_id` also renames the entry, in the same commit."""
     rows = load_category_rows(data_dir, schema.name)
-    if not any(row.get("id") == row_id for row in rows):
-        raise EntryNotFound(f"No {schema.name} entry with id '{row_id}'")
+    _check_exists_once(schema, rows, row_id)
+    message = f"Edited {schema.name} entry {row_id}"
+    if new_id is not None and new_id != row_id:
+        rows = _with_new_ids(schema, rows, {row_id: new_id})
+        message = f"Edited {schema.name} entry {new_id} (was {row_id})"
+        row_id = new_id
 
     filename = category_csv_path(data_dir, schema.name).relative_to(data_dir).as_posix()
     updated_row = {"id": row_id, **values}
     new_rows = [updated_row if row.get("id") == row_id else row for row in rows]
     was_already_dirty = is_file_dirty(data_dir, filename)
     write_all_rows(category_csv_path(data_dir, schema.name), schema.field_names(), new_rows)
-    git_commit(data_dir, filename, f"Edited {schema.name} entry {row_id}", was_already_dirty)
+    git_commit(data_dir, filename, message, was_already_dirty)
     return updated_row
+
+
+def rename_entries(data_dir: Path, schema: CategorySchema, renames: dict[str, str]) -> None:
+    """Changes several ids at once (`{old: new}`), in one commit."""
+    renames = {old: new for old, new in renames.items() if old != new}
+    if not renames:
+        return
+    rows = _with_new_ids(schema, load_category_rows(data_dir, schema.name), renames)
+    if len(renames) == 1:
+        [(old, new)] = renames.items()
+        message = f"Renamed {schema.name} entry {old} to {new}"
+    else:
+        message = f"Renamed {len(renames)} {schema.name} entries"
+
+    csv_path = category_csv_path(data_dir, schema.name)
+    filename = csv_path.relative_to(data_dir).as_posix()
+    was_already_dirty = is_file_dirty(data_dir, filename)
+    write_all_rows(csv_path, schema.field_names(), rows)
+    git_commit(data_dir, filename, message, was_already_dirty)
+
+
+def outdated_keys(data_dir: Path, schema: CategorySchema) -> dict[str, str]:
+    """`{current: proposed}` for every key its row's templates no longer
+    give, hand-chosen ones included. Empty for a category whose keys don't
+    follow. Rows without an id, or sharing one, are left to `parco lint`."""
+    settings = key_settings(data_dir)
+    if not renames_automatically(schema, settings):
+        return {}
+    rows = load_category_rows(data_dir, schema.name)
+    ids = [row.get("id") or "" for row in rows]
+    outdated = [
+        row for row, row_id in zip(rows, ids)
+        if row_id and ids.count(row_id) == 1 and not is_automatic(schema, settings, row, row_id)
+    ]
+    # A key about to be freed can be proposed to another row.
+    taken = set(ids) - {row["id"] for row in outdated}
+    proposals = {}
+    for row in outdated:
+        proposals[row["id"]] = propose_key(schema, settings, row, taken)
+        taken.add(proposals[row["id"]])
+    return proposals
 
 
 def delete_entry(data_dir: Path, schema: CategorySchema, row_id: str) -> None:
     rows = load_category_rows(data_dir, schema.name)
-    if not any(row.get("id") == row_id for row in rows):
-        raise EntryNotFound(f"No {schema.name} entry with id '{row_id}'")
+    _check_exists_once(schema, rows, row_id)
 
     filename = category_csv_path(data_dir, schema.name).relative_to(data_dir).as_posix()
     new_rows = [row for row in rows if row.get("id") != row_id]
@@ -131,9 +235,11 @@ def delete_entry(data_dir: Path, schema: CategorySchema, row_id: str) -> None:
 @dataclass
 class IdFillResult:
     """What `fill_missing_ids` did: the ids it generated, per category, and
-    the categories it left alone because their CSV was open elsewhere."""
+    the categories it left alone because their CSV was open elsewhere or
+    because their keys must be typed."""
     filled: dict[str, list[str]] = field(default_factory=dict)
     locked: list[str] = field(default_factory=list)
+    needs_key: list[str] = field(default_factory=list)
 
 
 def is_open_elsewhere(csv_path: Path) -> bool:
@@ -155,6 +261,9 @@ def fill_missing_ids(
         blank = [row for row in rows if not (row.get("id") or "").strip()]
         if not blank:
             continue
+        if schema.key == GIVEN:
+            result.needs_key.append(name)
+            continue
         csv_path = category_csv_path(data_dir, name)
         if is_open_elsewhere(csv_path):
             result.locked.append(name)
@@ -162,10 +271,8 @@ def fill_missing_ids(
 
         taken = {row.get("id") for row in rows}
         for row in blank:
-            while (candidate := secrets.token_hex(_ID_BYTES)) in taken:
-                pass
-            row["id"] = candidate
-            taken.add(candidate)
+            row["id"] = new_id(data_dir, schema, row, taken)
+            taken.add(row["id"])
 
         filename = csv_path.relative_to(data_dir).as_posix()
         was_already_dirty = is_file_dirty(data_dir, filename)

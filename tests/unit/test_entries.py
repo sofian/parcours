@@ -1,6 +1,9 @@
 import pytest
 
-from parcours.core.entries import EntryNotFound, add_entry, delete_entry, edit_entry, fill_missing_ids, generate_id
+from parcours.core.entries import (
+    AmbiguousKey, EntryNotFound, InvalidKey, KeyRequired, add_entry, delete_entry, edit_entry, fill_missing_ids,
+    new_id, outdated_keys, rename_entries,
+)
 from parcours.core.schema import CategorySchema, FieldSpec
 
 
@@ -30,19 +33,17 @@ def _no_commit(monkeypatch):
     return calls
 
 
-def test_generate_id_is_six_hex_chars(tmp_path):
-    row_id = generate_id(tmp_path, "widgets")
+def test_id_without_key_templates_is_six_hex_chars(tmp_path):
+    row_id = new_id(tmp_path, _schema(), {}, [])
     assert len(row_id) == 6
     int(row_id, 16)  # doesn't raise
 
 
-def test_generate_id_avoids_collision_with_existing_ids(tmp_path, monkeypatch):
-    (tmp_path / "entries").mkdir()
-    (tmp_path / "entries" / "widgets.csv").write_text("id,title_en,status\nabc123,A,draft\n", encoding="utf-8")
+def test_random_id_avoids_collision_with_taken_ids(tmp_path, monkeypatch):
     responses = iter(["abc123", "def456"])
     monkeypatch.setattr("parcours.core.entries.secrets.token_hex", lambda n: next(responses))
 
-    row_id = generate_id(tmp_path, "widgets")
+    row_id = new_id(tmp_path, _schema(), {}, ["abc123"])
 
     assert row_id == "def456"
 
@@ -279,3 +280,162 @@ def test_fill_missing_ids_skips_a_file_open_in_libreoffice(tmp_path, monkeypatch
 
     assert result.locked == ["widgets"] and result.filled == {} and calls == []
     assert path.read_bytes() == before
+
+
+def _shows(key="{title:2}-{date:year}", **kwargs):
+    names = ("title_en", "venue", "date")
+    return CategorySchema(name="shows", key=key, fields=[FieldSpec("id", generated=True), *map(FieldSpec, names)], **kwargs)
+
+
+def _write_shows(tmp_path, *rows):
+    csv_path = tmp_path / "entries" / "shows.csv"
+    csv_path.parent.mkdir(exist_ok=True)
+    csv_path.write_text("\n".join(["id,title_en,venue,date", *rows]) + "\n", encoding="utf-8")
+    return csv_path
+
+
+def _ids(csv_path):
+    return [line.split(",")[0] for line in csv_path.read_text(encoding="utf-8").splitlines()[1:]]
+
+
+_VALUES = {"title_en": "Absences", "venue": "Avatar", "date": "2009"}
+
+
+def test_add_entry_writes_the_proposed_key(tmp_path, monkeypatch):
+    calls = _no_commit(monkeypatch)
+    csv_path = _write_shows(tmp_path, "absences-2009,Absences,Oboro,2009")
+    assert add_entry(tmp_path, _shows(), _VALUES)["id"] == "absences-2009-b"
+    assert _ids(csv_path) == ["absences-2009", "absences-2009-b"]
+    assert calls[-1][2] == "Added shows entry absences-2009-b"
+
+
+def test_add_entry_uses_the_repo_key_settings(tmp_path, monkeypatch):
+    _no_commit(monkeypatch)
+    (tmp_path / "parco.yaml").write_text("keys: {templates: {short: '{venue:1}'}}\n", encoding="utf-8")
+    assert add_entry(tmp_path, _shows("short"), _VALUES)["id"] == "avatar"
+
+
+def test_add_entry_writes_a_typed_key(tmp_path, monkeypatch):
+    _no_commit(monkeypatch)
+    assert add_entry(tmp_path, _shows(), _VALUES, key="My show")["id"] == "My show"
+
+
+@pytest.mark.parametrize("key", ["ABSENCES-2009", "a;b", ""])
+def test_add_entry_refuses_a_taken_or_invalid_key(tmp_path, monkeypatch, key):
+    calls = _no_commit(monkeypatch)
+    csv_path = _write_shows(tmp_path, "absences-2009,Absences,Oboro,2009")
+    with pytest.raises(InvalidKey):
+        add_entry(tmp_path, _shows(), _VALUES, key=key)
+    assert _ids(csv_path) == ["absences-2009"] and calls == []
+
+
+def test_add_entry_needs_a_typed_key_when_given(tmp_path, monkeypatch):
+    _no_commit(monkeypatch)
+    with pytest.raises(KeyRequired, match="shows"):
+        add_entry(tmp_path, _shows("given"), _VALUES)
+    assert add_entry(tmp_path, _shows("given"), _VALUES, key="exemple2009")["id"] == "exemple2009"
+
+
+def test_edit_entry_can_change_the_key(tmp_path, monkeypatch):
+    calls = _no_commit(monkeypatch)
+    csv_path = _write_shows(tmp_path, "old,Old,Oboro,2009", "other,Other,Oboro,2010")
+    row = edit_entry(tmp_path, _shows(), "old", _VALUES, new_id="absences-2009")
+    assert row["id"] == "absences-2009"
+    assert csv_path.read_text(encoding="utf-8").splitlines()[1:] == [
+        "absences-2009,Absences,Avatar,2009", "other,Other,Oboro,2010"]
+    assert calls[-1][2] == "Edited shows entry absences-2009 (was old)"
+
+
+def test_edit_entry_refuses_a_taken_key(tmp_path, monkeypatch):
+    _no_commit(monkeypatch)
+    csv_path = _write_shows(tmp_path, "old,Old,Oboro,2009", "other,Other,Oboro,2010")
+    with pytest.raises(InvalidKey):
+        edit_entry(tmp_path, _shows(), "old", _VALUES, new_id="Other")
+    assert _ids(csv_path) == ["old", "other"]
+
+
+def test_rename_entries_commit_messages(tmp_path, monkeypatch):
+    calls = _no_commit(monkeypatch)
+    csv_path = _write_shows(tmp_path, "a,A,,", "b,B,,", "c,C,,")
+    rename_entries(tmp_path, _shows(), {"a": "x"})
+    assert calls[-1][2] == "Renamed shows entry a to x"
+    rename_entries(tmp_path, _shows(), {"x": "1", "b": "2", "c": "3"})
+    assert calls[-1][2] == "Renamed 3 shows entries"
+    assert _ids(csv_path) == ["1", "2", "3"]
+
+
+@pytest.mark.parametrize("renames, expected", [
+    ({"a": "b", "b": "c", "c": "d"}, ["b,A", "c,B", "d,C"]),
+    ({"a": "b", "b": "a"}, ["b,A", "a,B", "c,C"]),
+    ({"a": "A"}, ["A,A", "b,B", "c,C"]),
+])
+def test_rename_handles_chains_and_swaps(tmp_path, monkeypatch, renames, expected):
+    _no_commit(monkeypatch)
+    csv_path = _write_shows(tmp_path, "a,A,,", "b,B,,", "c,C,,")
+    rename_entries(tmp_path, _shows(), renames)
+    assert [line[:3] for line in csv_path.read_text(encoding="utf-8").splitlines()[1:]] == expected
+
+
+@pytest.mark.parametrize("renames, error", [
+    ({"a": "c"}, InvalidKey), ({"a": "x", "b": "X"}, InvalidKey), ({"a": " "}, InvalidKey), ({"z": "x"}, EntryNotFound),
+])
+def test_rename_refuses_clashes_and_unknown_keys(tmp_path, monkeypatch, renames, error):
+    calls = _no_commit(monkeypatch)
+    csv_path = _write_shows(tmp_path, "a,A,,", "b,B,,", "c,C,,")
+    with pytest.raises(error):
+        rename_entries(tmp_path, _shows(), renames)
+    assert _ids(csv_path) == ["a", "b", "c"] and calls == []
+
+
+def test_shared_id_is_refused(tmp_path, monkeypatch):
+    calls = _no_commit(monkeypatch)
+    csv_path = _write_shows(tmp_path, "a,A,,", "a,B,,")
+    before = csv_path.read_text(encoding="utf-8")
+    for action in (
+        lambda: edit_entry(tmp_path, _shows(), "a", _VALUES),
+        lambda: rename_entries(tmp_path, _shows(), {"a": "x"}),
+        lambda: delete_entry(tmp_path, _shows(), "a"),
+    ):
+        with pytest.raises(AmbiguousKey, match="'a'"):
+            action()
+    assert csv_path.read_text(encoding="utf-8") == before and calls == []
+
+
+def test_outdated_keys_lists_chosen_keys_and_keeps_proposals_distinct(tmp_path):
+    _write_shows(
+        tmp_path, "x1,Absences,Avatar,2009", "x2,Absences,Oboro,2009", "my-show,Vide,,2010", "tour-2011,Tour,,2011",
+        "twice,Deux,,2012", "twice,Trois,,2012", ",Blank,,2012",
+    )
+    assert outdated_keys(tmp_path, _shows()) == {
+        "x1": "absences-2009", "x2": "absences-2009-b", "my-show": "vide-2010"}
+
+
+def test_outdated_keys_may_reuse_a_key_that_is_freed(tmp_path, monkeypatch):
+    _no_commit(monkeypatch)
+    csv_path = _write_shows(tmp_path, "vide-2010,Absences,,2009", "x,Vide,,2010")
+    renames = outdated_keys(tmp_path, _shows())
+    assert renames == {"vide-2010": "absences-2009", "x": "vide-2010"}
+    rename_entries(tmp_path, _shows(), renames)
+    assert _ids(csv_path) == ["absences-2009", "vide-2010"]
+
+
+@pytest.mark.parametrize("schema", [_shows("given"), _shows(None), _shows(key_rename="manual")])
+def test_outdated_keys_skips_categories_that_never_follow(tmp_path, schema):
+    _write_shows(tmp_path, "x1,Absences,Avatar,2009")
+    assert outdated_keys(tmp_path, schema) == {}
+
+
+def test_fill_missing_ids_writes_readable_keys(tmp_path, monkeypatch):
+    _no_commit(monkeypatch)
+    csv_path = _write_shows(tmp_path, ",Absences,Avatar,2009", "kept,Vide,,2010", ",Absences,Oboro,2009")
+    result = fill_missing_ids(tmp_path, {"shows": _shows()})
+    assert result.filled == {"shows": ["absences-2009", "absences-2009-b"]}
+    assert _ids(csv_path) == ["absences-2009", "kept", "absences-2009-b"]
+
+
+def test_fill_missing_ids_leaves_given_keys_to_the_user(tmp_path, monkeypatch):
+    calls = _no_commit(monkeypatch)
+    csv_path = _write_shows(tmp_path, ",Absences,Avatar,2009")
+    result = fill_missing_ids(tmp_path, {"shows": _shows("given")})
+    assert (result.filled, result.needs_key) == ({}, ["shows"])
+    assert _ids(csv_path) == [""] and calls == []

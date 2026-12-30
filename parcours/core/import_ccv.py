@@ -10,7 +10,7 @@ from typing import Callable
 
 from . import ccv_xml as x
 from .data import category_csv_path, load_category_rows
-from .entries import generate_id, write_all_rows
+from .entries import new_id, write_all_rows
 from .handlers import load_handler
 from .handlers.base import HandlerContext
 from .identity import load_identity
@@ -851,7 +851,7 @@ def write_import(data_dir: Path, report: ImportReport) -> list[str]:
     for mapped in report.to_write:
         schema = schemas[mapped.category]
         rows = load_category_rows(data_dir, mapped.category)
-        row_id = generate_id(data_dir, mapped.category)
+        row_id = new_id(data_dir, schema, mapped.fields, {row.get("id") for row in rows})
         rows.append({"id": row_id, **mapped.fields})
         csv_path = category_csv_path(data_dir, mapped.category)
         write_all_rows(csv_path, schema.field_names(), rows)

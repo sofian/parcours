@@ -33,6 +33,21 @@ def lookup_value(index: dict[str, str], row: dict, lookup: Lookup) -> str | None
     return index.get(key) or None if key else None
 
 
+def references(data_dir: Path, schemas: dict[str, CategorySchema], category: str, key: str) -> dict[str, int]:
+    """How many entries of each category look up `category`'s `key` row."""
+    counts = {}
+    for name, schema in schemas.items():
+        fields = {lookup.match for lookup in schema.lookups if lookup.table == category}
+        if not fields:
+            continue
+        count = sum(
+            any((row.get(match) or "").strip() == key for match in fields) for row in load_category_rows(data_dir, name)
+        )
+        if count:
+            counts[name] = count
+    return counts
+
+
 def lookup_target_values(data_dir: Path, lookup: Lookup) -> list[str]:
     """The values `lookup` can take: its target field's vocab, or [] when
     the field has none or the target can't be read."""

@@ -1,4 +1,4 @@
-from parcours.core.lookups import lookup_config_errors, lookup_index, lookup_value
+from parcours.core.lookups import lookup_config_errors, lookup_index, lookup_value, references
 from parcours.core.schema import CategorySchema, FieldSpec, Lookup
 
 from lookup_fixtures import lint_repo, lookup_repo, write_organizations
@@ -194,3 +194,13 @@ def test_query_keeps_other_lookups_when_one_target_is_unreadable(tmp_path):
     schema_path.write_text(schema_path.read_text(encoding="utf-8") + "  - {name: funder_kind, table: places, match: funder, field: kind}\n", encoding="utf-8")
     _, rows = run_select_query(repo, "SELECT funder_type, funder_kind FROM grants WHERE id = 'g1'")
     assert rows == [{"funder_type": "research-council", "funder_kind": None}]
+
+
+def test_references_counts_entries_that_look_a_key_up(tmp_path):
+    from parcours.core.schema import load_all_schemas
+
+    repo = lookup_repo(tmp_path, grants_rows="g1,FRQSC\ng2, FRQSC \ng3,CALQ\n")
+    schemas = load_all_schemas(repo / "categories")
+    assert references(repo, schemas, "organizations", "FRQSC") == {"grants": 2}
+    assert references(repo, schemas, "organizations", "Nobody") == {}
+    assert references(repo, schemas, "grants", "FRQSC") == {}

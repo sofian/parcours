@@ -1385,3 +1385,18 @@ def test_plan_import_notes_a_publication_marked_neither_refereed_nor_invited():
     assert report.to_write[0].fields["selection"] == ""
     assert len(report.notes) == 1
     assert "neither refereed nor invited" in report.notes[0].reason
+
+
+def test_write_import_writes_readable_distinct_keys(tmp_path):
+    from parcours.core.import_ccv import MappedRow
+
+    data_dir = _minimal_data_dir(tmp_path)
+    with open(data_dir / "categories" / "education.yaml", "a", encoding="utf-8") as fh:
+        fh.write('\nkey: "{organization:2}-{start_date:year}"\n')
+    fields = {"organization": "Modèle University", "degree_type": "phd", "start_date": "2018-09"}
+    report = ImportReport(to_write=[MappedRow("education", dict(fields), "Degrees") for _ in range(2)])
+
+    write_import(data_dir, report)
+
+    rows = (data_dir / "entries" / "education.csv").read_text(encoding="utf-8").splitlines()[1:]
+    assert [row.split(",")[0] for row in rows] == ["modele-university-2018", "modele-university-2018-b"]

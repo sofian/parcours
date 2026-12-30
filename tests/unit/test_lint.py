@@ -302,3 +302,55 @@ def test_lint_reports_no_list_fields_issue_without_list_fields(tmp_path):
     (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,A Widget,draft\n", encoding="utf-8")
 
     assert [i for i in run_lint(repo) if i.field == "list_fields"] == []
+
+
+def _setup_shows(tmp_path, rows, key="'{title:2}'", config="{}"):
+    (tmp_path / "parco.yaml").write_text(config + "\n", encoding="utf-8")
+    (tmp_path / "categories").mkdir()
+    (tmp_path / "categories" / "shows.yaml").write_text(f"""
+name: shows
+key: {key}
+fields:
+  - {{name: id, generated: true}}
+  - {{name: title_en}}
+  - {{name: title_fr}}
+  - {{name: language, vocab: language, language_of: title}}
+""", encoding="utf-8")
+    (tmp_path / "vocab.yaml").write_text("language: [en, fr]\n", encoding="utf-8")
+    (tmp_path / "entries").mkdir()
+    (tmp_path / "entries" / "translations.csv").write_text("id,category,en,fr\n", encoding="utf-8")
+    (tmp_path / "entries" / "shows.csv").write_text("id,title_en,title_fr,language\n" + rows, encoding="utf-8")
+    return tmp_path
+
+
+def test_ids_equal_ignoring_case_are_an_error(tmp_path):
+    [issue] = run_lint(_setup_shows(tmp_path, "vide,Vide,,\nVide,Vide,,\nautre,Autre,,\n"))
+    assert (issue.severity, issue.row_id, issue.field) == ("error", "Vide", "id")
+    assert "'vide'" in issue.message
+
+
+def test_invalid_key_is_an_error(tmp_path):
+    [issue] = run_lint(_setup_shows(tmp_path, "a;b,Vide,,\n"))
+    assert (issue.severity, issue.field) == ("error", "id")
+
+
+def test_blank_given_key_asks_to_type_it(tmp_path):
+    [issue] = run_lint(_setup_shows(tmp_path, ",Vide,,\n", key="given"))
+    assert (issue.severity, issue.field) == ("error", "id")
+    assert "type its key" in issue.message
+
+
+def test_key_config_errors_are_reported_per_category(tmp_path):
+    [issue] = run_lint(_setup_shows(tmp_path, "vide,Vide,,\n", key="nope"))
+    assert (issue.severity, issue.row_id, issue.field) == ("error", None, "key")
+    assert "nope" in issue.message
+
+
+def test_malformed_keys_section_stops_lint(tmp_path):
+    with pytest.raises(ConfigError, match="maybe"):
+        run_lint(_setup_shows(tmp_path, "", config="keys: {rename: maybe}"))
+
+
+def test_two_different_titles_without_a_language_is_a_warning(tmp_path):
+    [issue] = run_lint(_setup_shows(tmp_path, "a,Void,Vide,\nb,Void,Vide,fr\nc,Void,,\n"))
+    assert (issue.severity, issue.row_id, issue.field) == ("warning", "a", "language")
