@@ -2,8 +2,11 @@
 (see SPECS.md, "Keys"). Pure functions over plain dicts and a schema: no
 file I/O, no prompting."""
 
+import itertools
 import re
+import string
 import unicodedata
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 
 from .schema import CategorySchema
@@ -25,6 +28,7 @@ _WORD_COUNT = re.compile(r"[1-9]\d*")
 _SUBTITLE = re.compile(r"\s*:\s|\s[–—-]\s")
 _ELISION = re.compile(r"\b(?:[cdjlmnst]|qu|jusqu|lorsqu|puisqu)'(?=\w)|'s\b")
 _DATE_FILTERS = {"year": re.compile(r"\d{4}"), "month": re.compile(r"\d{4}(?:-\d{2})?")}
+_LETTER_SUFFIX = re.compile(r"-[a-z]{1,2}")
 _LETTERS = str.maketrans({"œ": "oe", "æ": "ae", "ø": "o", "ł": "l", "ß": "ss", "’": "'"})
 # "dela" is what is left of "au-delà" once "au" is gone.
 _SMALL_WORDS = frozenset(
@@ -194,3 +198,80 @@ def render_key(template: str, row: dict, schema: CategorySchema, language: str) 
                 break
     words.update(dict.fromkeys(_words(template[position:])))
     return "-".join(words) or schema.name
+
+
+def _rendered(schema: CategorySchema, settings: KeySettings, row: dict) -> list[str]:
+    language = row_language(schema, settings, row)
+    return [render_key(template, row, schema, language) for template in key_templates(schema, settings)]
+
+
+def _suffixes() -> Iterator[str]:
+    """b, c, ... z, aa, ab, ..."""
+    yield from string.ascii_lowercase[1:]
+    for size in itertools.count(2):
+        yield from map("".join, itertools.product(string.ascii_lowercase, repeat=size))
+
+
+def _folded(taken: Iterable[str]) -> set[str]:
+    return {key.casefold() for key in taken if key}
+
+
+def propose_key(schema: CategorySchema, settings: KeySettings, row: dict, taken: Iterable[str]) -> str:
+    """The first of the templates' keys that is free, else the last one
+    with a letter. Only for a category that has templates."""
+    used = _folded(taken)
+    keys = _rendered(schema, settings, row)
+    candidates = itertools.chain(keys, (f"{keys[-1]}-{suffix}" for suffix in _suffixes()))
+    return next(key for key in candidates if key not in used)
+
+
+def is_automatic(schema: CategorySchema, settings: KeySettings, row: dict, key: str) -> bool:
+    """True if `key` is what the templates give `row`, letter suffix
+    included. Any other key was chosen by someone."""
+    keys = _rendered(schema, settings, row)
+    if key in keys:
+        return True
+    return bool(keys) and key.startswith(keys[-1]) and bool(_LETTER_SUFFIX.fullmatch(key[len(keys[-1]):]))
+
+
+def renames_automatically(schema: CategorySchema, settings: KeySettings) -> bool:
+    """True if keys follow corrections in this category."""
+    if schema.key is None or schema.key == GIVEN:
+        return False
+    return (schema.key_rename or settings.rename) == "auto"
+
+
+def key_after_edit(
+    schema: CategorySchema, settings: KeySettings, old_row: dict, new_row: dict, taken: Iterable[str]
+) -> str:
+    """The key to suggest once `old_row` has become `new_row`: a new one if
+    the current key was automatic and no longer fits, else the current one.
+    `taken` leaves out the entry's own key."""
+    current = old_row.get("id") or ""
+    if not renames_automatically(schema, settings) or not is_automatic(schema, settings, old_row, current):
+        return current
+    if is_automatic(schema, settings, new_row, current):
+        return current
+    return propose_key(schema, settings, new_row, taken)
+
+
+def key_problem(key: str, taken: Iterable[str]) -> str | None:
+    """Why `key` can't be used, as a sentence to show, or None."""
+    if not key.strip():
+        return "A key can't be blank."
+    if key != key.strip():
+        return f"'{key}' starts or ends with a space."
+    if ";" in key or len(key.splitlines()) > 1:
+        return f"{key!r} can't be a key: no ';' or line break allowed."
+    same = next((other for other in taken if other and other.casefold() == key.casefold()), None)
+    return f"'{same}' is already used in this category." if same else None
+
+
+def unresolved_language(schema: CategorySchema, row: dict) -> bool:
+    """True if the row has two different titles and doesn't say which one
+    is the original."""
+    spec = schema.language_field()
+    if spec is None or (row.get(spec.name) or "").strip():
+        return False
+    titles = {(row.get(f"{spec.language_of}_{language}") or "").strip().casefold() for language in LANGUAGES}
+    return len(titles - {""}) == 2

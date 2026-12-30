@@ -1,7 +1,8 @@
 import pytest
 
 from parcours.core.keys import (
-    KeyConfigError, KeySettings, key_config_errors, key_templates, load_key_settings, render_key, row_language,
+    KeyConfigError, KeySettings, is_automatic, key_after_edit, key_config_errors, key_problem, key_templates,
+    load_key_settings, propose_key, render_key, renames_automatically, row_language, unresolved_language,
 )
 from parcours.core.schema import CategorySchema, FieldSpec
 
@@ -118,3 +119,88 @@ def test_key_config_errors_name_the_problem(key, rename, problem):
 @pytest.mark.parametrize("key", ["titled", "given", None, "{title:2}-{start_date:year}"])
 def test_valid_keys_have_no_config_error(key):
     assert key_config_errors(_schema(key, key_rename="manual"), KeySettings()) == []
+
+
+ABSENCES = {"title_en": "Absences", "venue": "Avatar", "start_date": "2009"}
+
+
+def test_propose_tries_each_template_then_letters():
+    schema, settings = _schema(), KeySettings()
+    taken = set()
+    for expected in ("absences-2009", "absences-avatar-2009", "absences-avatar-2009-b", "absences-avatar-2009-c"):
+        assert propose_key(schema, settings, ABSENCES, taken) == expected
+        taken.add(expected)
+
+
+def test_taken_ignores_case():
+    assert propose_key(_schema(), KeySettings(), ABSENCES, ["Absences-2009", None]) == "absences-avatar-2009"
+
+
+def test_letters_continue_after_z():
+    base = "absences-avatar-2009"
+    taken = {"absences-2009", base, *(f"{base}-{letter}" for letter in "bcdefghijklmnopqrstuvwxyz")}
+    assert propose_key(_schema(), KeySettings(), ABSENCES, taken) == f"{base}-aa"
+
+
+def test_automatic_key_follows_a_corrected_title():
+    new = {**ABSENCES, "title_en": "Presences"}
+    assert is_automatic(_schema(), KeySettings(), ABSENCES, "absences-2009")
+    assert key_after_edit(_schema(), KeySettings(), {**ABSENCES, "id": "absences-2009"}, new, []) == "presences-2009"
+
+
+def test_chosen_key_is_left_alone():
+    new = {**ABSENCES, "title_en": "Presences"}
+    assert not is_automatic(_schema(), KeySettings(), ABSENCES, "my-show")
+    assert key_after_edit(_schema(), KeySettings(), {**ABSENCES, "id": "my-show"}, new, []) == "my-show"
+
+
+@pytest.mark.parametrize("key", ["absences-avatar-2009", "absences-avatar-2009-b", "absences-avatar-2009-ab"])
+def test_suffixed_or_longer_key_survives_an_unrelated_edit(key):
+    new = {**ABSENCES, "event": ""}
+    assert is_automatic(_schema(), KeySettings(), ABSENCES, key)
+    assert key_after_edit(_schema(), KeySettings(), {**ABSENCES, "id": key}, new, []) == key
+
+
+def test_suffixed_key_follows_a_corrected_title():
+    old = {**ABSENCES, "id": "absences-avatar-2009-b"}
+    assert key_after_edit(_schema(), KeySettings(), old, {**ABSENCES, "title_en": "Vide"}, []) == "vide-2009"
+
+
+def test_a_word_is_not_a_letter_suffix():
+    """A letter suffix is only ever added to the last template."""
+    assert not is_automatic(_schema(), KeySettings(), ABSENCES, "absences-2009-b")
+    assert not is_automatic(_schema(), KeySettings(), ABSENCES, "absences-avatar-2009-tour")
+
+
+def test_manual_and_given_never_follow():
+    new = {**ABSENCES, "title_en": "Presences"}
+    old = {**ABSENCES, "id": "absences-2009"}
+    for schema, settings in (
+        (_schema(), KeySettings(rename="manual")),
+        (_schema(key_rename="manual"), KeySettings()),
+        (_schema("given", key_rename="auto"), KeySettings()),
+        (_schema(None), KeySettings()),
+    ):
+        assert not renames_automatically(schema, settings)
+        assert key_after_edit(schema, settings, old, new, []) == "absences-2009"
+
+
+def test_category_can_turn_renaming_back_on():
+    assert renames_automatically(_schema(key_rename="auto"), KeySettings(rename="manual"))
+
+
+def test_key_problem():
+    for key in ("", "  ", "a;b", " a", "a ", "a\nb", "a\rb"):
+        assert key_problem(key, []), repr(key)
+    assert "Absences" in key_problem("absences", ["Absences"])
+    assert key_problem("Pôle IA", ["other", None]) is None
+
+
+def test_unresolved_language():
+    schema = _schema()
+    both = {"title_en": "Absences", "title_fr": "Vides"}
+    assert unresolved_language(schema, both)
+    assert not unresolved_language(schema, {**both, "language": "fr"})
+    assert not unresolved_language(schema, {"title_en": "Absences", "title_fr": "Absences "})
+    assert not unresolved_language(schema, {"title_en": "Absences", "title_fr": ""})
+    assert not unresolved_language(CategorySchema(name="plain"), both)
