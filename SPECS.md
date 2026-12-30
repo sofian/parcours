@@ -101,7 +101,7 @@ plus CV-specific fields the export doesn't track.
   aren't — see `require_one_of` under Category schemas).
 - **Status field is required for publications** — see `publication_status`
   in vocab.yaml (draft) — and determines what's CV-ready vs. in-progress.
-- **Explicitly out of scope for v1:** foreign keys (beyond `lookups:` by key),
+- **Explicitly out of scope for v1:** foreign keys (beyond `lookups:` by `id`),
   CRediT contributor roles, media/image attachments.
 - **Categories (v1):** twenty-one — publications, grants, artworks,
   students, teaching, service, outreach, presentations, press, review,
@@ -3277,7 +3277,7 @@ parco sync --non-interactive   # never wait for input; proceeds automatically pa
 ## Explicitly deferred / out of scope for v1
 
 - Foreign keys between tables (IDs, rename propagation, chained joins;
-  `lookups:` by key are in scope), including grant
+  `lookups:` by `id` are in scope), including grant
   association on publications and project-based extraction
   (`parco extract --project`)
 - CRediT contributor-role taxonomy
