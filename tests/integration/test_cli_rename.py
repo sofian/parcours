@@ -101,3 +101,12 @@ def test_renaming_a_looked_up_entry_warns_about_what_still_refers_to_it(tmp_path
     result = _rename("organizations", "FRQSC", "FRQ")
     assert result.exit_code == 0, result.stdout
     assert "2 grants entries still refer to 'FRQSC'" in result.stdout
+
+
+def test_rename_says_when_the_file_is_open_elsewhere(tmp_path, monkeypatch):
+    repo = key_repo(tmp_path, monkeypatch, shows=_SHOWS)
+    (repo / "entries" / ".~lock.shows.csv#").write_text("", encoding="utf-8")
+    result = _rename("shows", "--auto", answers="a\n")
+    assert result.exit_code == 1
+    assert "entries/shows.csv is open in another program" in result.stdout
+    assert ids_of(repo, "shows") == ["x1", "vide-2010", "x2"]

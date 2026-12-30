@@ -46,6 +46,11 @@ class AmbiguousKey(Exception):
     edit of the CSV can cause (`parco lint` reports it)."""
 
 
+class FileOpenElsewhere(Exception):
+    """Raised before renaming in a CSV another program has open: saving
+    there would undo it."""
+
+
 def key_settings(data_dir: Path) -> KeySettings:
     return load_key_settings(load_repo_config(data_dir))
 
@@ -68,6 +73,12 @@ def check_exists_once(schema: CategorySchema, rows: list[dict], row_id: str) -> 
     count = sum(row.get("id") == row_id for row in rows)
     if not count:
         raise EntryNotFound(f"No {schema.name} entry with id '{row_id}'")
+    if count > 1 and not (row_id or "").strip():
+        advice = (
+            f"type their keys in entries/{schema.name}.csv" if schema.key == GIVEN
+            else "run `parco lint --fix` to give them one"
+        )
+        raise AmbiguousKey(f"{count} {schema.name} entries have no id: {advice}")
     if count > 1:
         raise AmbiguousKey(
             f"{count} {schema.name} entries share the id '{row_id}': give each its own in entries/{schema.name}.csv"
@@ -169,7 +180,7 @@ def edit_entry(
     message = f"Edited {schema.name} entry {row_id}"
     if new_id is not None and new_id != row_id:
         rows = _with_new_ids(schema, rows, {row_id: new_id})
-        message = f"Edited {schema.name} entry {new_id} (was {row_id})"
+        message = f"Edited {schema.name} entry {new_id} " + (f"(was {row_id})" if row_id else "(had no id)")
         row_id = new_id
 
     filename = category_csv_path(data_dir, schema.name).relative_to(data_dir).as_posix()
@@ -186,6 +197,10 @@ def rename_entries(data_dir: Path, schema: CategorySchema, renames: dict[str, st
     renames = {old: new for old, new in renames.items() if old != new}
     if not renames:
         return
+    csv_path = category_csv_path(data_dir, schema.name)
+    filename = csv_path.relative_to(data_dir).as_posix()
+    if is_open_elsewhere(csv_path):
+        raise FileOpenElsewhere(f"{filename} is open in another program. Close it and run again.")
     rows = _with_new_ids(schema, load_category_rows(data_dir, schema.name), renames)
     if len(renames) == 1:
         [(old, new)] = renames.items()
@@ -193,8 +208,6 @@ def rename_entries(data_dir: Path, schema: CategorySchema, renames: dict[str, st
     else:
         message = f"Renamed {len(renames)} {schema.name} entries"
 
-    csv_path = category_csv_path(data_dir, schema.name)
-    filename = csv_path.relative_to(data_dir).as_posix()
     was_already_dirty = is_file_dirty(data_dir, filename)
     write_all_rows(csv_path, schema.field_names(), rows)
     git_commit(data_dir, filename, message, was_already_dirty)

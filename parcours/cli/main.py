@@ -30,6 +30,7 @@ from ..core.entries import (
     AmbiguousKey,
     CommitFailed,
     EntryNotFound,
+    FileOpenElsewhere,
     InvalidKey,
     add_entry,
     check_exists_once,
@@ -1465,7 +1466,7 @@ def edit(
         )
     else:
         typer.echo(f"Edited {category} entry {updated['id']}.")
-    if updated["id"] != row["id"]:
+    if row["id"] and updated["id"] != row["id"]:
         _warn_references(data_dir, category, [row["id"]])
 
 
@@ -1481,7 +1482,7 @@ def _rename_or_exit(data_dir: Path, schema: CategorySchema, renames: dict[str, s
         if suggestions:
             typer.echo(f"Did you mean: {', '.join(suggestions)}?")
         raise typer.Exit(code=1)
-    except (AmbiguousKey, InvalidKey) as exc:
+    except (AmbiguousKey, FileOpenElsewhere, InvalidKey) as exc:
         typer.echo(str(exc))
         raise typer.Exit(code=1)
     except CommitFailed as exc:

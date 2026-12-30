@@ -1,7 +1,7 @@
 import pytest
 
 from parcours.core.entries import (
-    AmbiguousKey, EntryNotFound, InvalidKey, KeyRequired, add_entry, delete_entry, edit_entry, fill_missing_ids,
+    AmbiguousKey, EntryNotFound, FileOpenElsewhere, InvalidKey, KeyRequired, add_entry, delete_entry, edit_entry, fill_missing_ids,
     new_id, outdated_keys, rename_entries,
 )
 from parcours.core.schema import CategorySchema, FieldSpec
@@ -439,3 +439,28 @@ def test_fill_missing_ids_leaves_given_keys_to_the_user(tmp_path, monkeypatch):
     result = fill_missing_ids(tmp_path, {"shows": _shows("given")})
     assert (result.filled, result.needs_key) == ({}, ["shows"])
     assert _ids(csv_path) == [""] and calls == []
+
+
+def test_rename_refuses_a_file_open_in_libreoffice(tmp_path, monkeypatch):
+    calls = _no_commit(monkeypatch)
+    csv_path = _write_shows(tmp_path, "a,A,,")
+    (tmp_path / "entries" / ".~lock.shows.csv#").write_text("", encoding="utf-8")
+    with pytest.raises(FileOpenElsewhere, match="entries/shows.csv"):
+        rename_entries(tmp_path, _shows(), {"a": "x"})
+    assert _ids(csv_path) == ["a"] and calls == []
+
+
+def test_several_blank_ids_point_to_lint_fix(tmp_path, monkeypatch):
+    _no_commit(monkeypatch)
+    _write_shows(tmp_path, ",A,,", ",B,,")
+    for key, advice in (("{title}", "lint --fix"), ("given", "entries/shows.csv")):
+        with pytest.raises(AmbiguousKey, match=advice) as caught:
+            delete_entry(tmp_path, _shows(key), None)
+        assert "None" not in str(caught.value)
+
+
+def test_edit_gives_a_blank_id_its_key_without_naming_none(tmp_path, monkeypatch):
+    calls = _no_commit(monkeypatch)
+    _write_shows(tmp_path, ",A,,")
+    edit_entry(tmp_path, _shows(), None, _VALUES, new_id="absences-2009")
+    assert calls[-1][2] == "Edited shows entry absences-2009 (had no id)"

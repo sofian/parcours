@@ -232,7 +232,7 @@ def confirm_and_check_duplicates(
     `self_id` is the edited entry's id, `key` the one it will have."""
     typer.echo("\nReview:")
     if key is not None:
-        typer.echo(f"  id: {key}" if self_id in (None, key) else f"  id: {self_id} → {key}")
+        typer.echo(f"  id: {key}" if not self_id or self_id == key else f"  id: {self_id} → {key}")
     for name, value in values.items():
         typer.echo(f"  {name}: {value or '(skip)'}")
 

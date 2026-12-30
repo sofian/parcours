@@ -187,3 +187,10 @@ def test_edit_does_not_report_a_publication_as_its_own_duplicate(tmp_path, monke
     out = _edit(repo, "1\n\nNew\ny\n", category="press", search="Old")
     assert "duplicates" not in out
     assert rows_of(repo, "press") == ["exemple2024,New"]
+
+
+def test_edit_a_row_without_id_gives_it_one(tmp_path, monkeypatch):
+    repo = key_repo(tmp_path, monkeypatch, shows=",,Vide,,Oboro,2009\n")
+    out = _edit(repo, "1\n\n\n\n\n\ny\n")
+    assert "None" not in out
+    assert ids_of(repo, "shows") == ["vide-2009"]
