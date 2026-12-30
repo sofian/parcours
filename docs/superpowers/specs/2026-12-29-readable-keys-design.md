@@ -129,7 +129,7 @@ project's usual name when the full title starts with something generic
 | exhibitions, curatorship, presentations, events | `titled`, above | `titled`, above |
 | artworks | `{short_title\|title:2}-{date:year}` | `{title}-{date:year}` |
 | software | `{title:2}-{start_date:year}` | |
-| grants | `{short_title\|title\|program:2}-{funder:2}-{start_date:year}` | `{title:3}` instead, program if untitled |
+| grants | `{short_title\|title\|program:2}-{funder:2}-{start_date:year}` | none: `-b`, `-c` |
 | teaching | `{course_label}-{start_date:year}` | month instead of year |
 | students | `{student_name:last}-{supervision_start_date:year}` | full name |
 | positions | `{organization:2}-{start_date:year}` | adds `{title:2}` |

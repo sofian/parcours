@@ -733,9 +733,7 @@ fields:
 ```yaml
 name: grants
 handler: generic
-key:                               # tried in order; the next one when the key is taken
-  - "{short_title|title|program:2}-{funder:2}-{start_date:year}"
-  - "{title|program:3}-{funder:2}-{start_date:year}"
+key: "{short_title|title|program:2}-{funder:2}-{start_date:year}"   # then -b, -c... when the key is taken
 fields:
   - {name: id,           generated: true}
   - {name: weight,       type: int}                         # optional; higher = appears earlier, refines/overrides date-based ordering

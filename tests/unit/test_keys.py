@@ -1,3 +1,4 @@
+from pathlib import Path
 import pytest
 
 from parcours.core.keys import (
@@ -207,3 +208,10 @@ def test_unresolved_language():
     assert not unresolved_language(schema, {"title_en": "Absences", "title_fr": "Absences "})
     assert not unresolved_language(schema, {"title_en": "Absences", "title_fr": ""})
     assert not unresolved_language(CategorySchema(name="plain"), both)
+
+
+def test_starter_grants_sharing_a_key_get_a_letter():
+    from parcours.core.schema import load_all_schemas
+    schema = load_all_schemas(Path(__file__).parents[2] / "parcours/starter_config/categories")["grants"]
+    row = {"title_en": "Travel grant (Atlantis)", "funder": "Example Fund", "start_date": "2031-09"}
+    assert propose_key(schema, KeySettings(), row, {"travel-grant-example-fund-2031"}) == "travel-grant-example-fund-2031-b"
