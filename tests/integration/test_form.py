@@ -2,12 +2,15 @@
 its values are invented."""
 
 import asyncio
+from pathlib import Path
 
 import pytest
 from textual import events
 
+import parcours
 from parcours.cli.form import EntryForm, FormContext
 from parcours.core.data import load_category_rows
+from parcours.core.entries import InvalidKey
 from parcours.core.handlers import load_handler
 from parcours.core.handlers.base import HandlerContext
 from parcours.core.keys import KeySettings
@@ -740,3 +743,54 @@ def test_help_follows_the_cursor(repo):
         await press(pilot, "f2")
         assert "When it was given." not in screen_text(form)
     drive(make_form(repo, FILLED), scenario)
+
+
+# --- After the final review -------------------------------------------------
+
+STARTER = Path(parcours.__file__).parent / "starter_config"
+
+
+def starter_form(tmp_path, name):
+    schemas = load_all_schemas(STARTER / "categories")
+    context = FormContext(
+        data_dir=tmp_path, schema=schemas[name], schemas=schemas, vocab=load_vocab(STARTER / "vocab.yaml"),
+        handler=load_handler(schemas[name], HandlerContext(data_dir=tmp_path)), settings=KeySettings(), rows=[],
+    )
+    return EntryForm(context, {}, None, None)
+
+
+@pytest.mark.parametrize("name", sorted(path.stem for path in (STARTER / "categories").glob("*.yaml")))
+def test_a_starter_form_opens_on_its_first_field_with_the_rest_closed(tmp_path, name):
+    async def scenario(form, pilot):
+        schema = form.context.schema
+        expected = "id" if schema.key == "given" else next(iter(
+            # The language of the title comes before the title.
+            [spec.name for spec in schema.fields if spec.language_of]
+            + [spec.name for spec in schema.fields if spec.name != "id" and not spec.collapsed]
+        ))
+        assert form.current == expected
+        assert not form.is_shown("weight")
+    drive(starter_form(tmp_path, name), scenario)
+
+
+def test_a_generated_key_taken_meanwhile_is_explained_and_the_duplicate_noticed(repo):
+    saved = []
+
+    def save(result):
+        if not saved:
+            saved.append(None)
+            write_csv(repo, "talks", "id,title_en,kind,city,start_date\nvoid-2027,Void,talk,Lyon,2027-05\n")
+            raise InvalidKey("'void-2027' is already used")
+        saved.append(result.key)
+
+    async def scenario(form, pilot):
+        await press(pilot, "ctrl+s")
+        await pilot.pause(0.3)
+        assert "already used" in screen_text(form)
+        assert "Looks like: void-2027" in screen_text(form)
+        assert header(form) == "void-2027-b"
+        assert form.control("title_en").value == "Void"
+        await press(pilot, "ctrl+s")
+        assert "already have" in screen_text(form)
+        assert saved == [None]
+    drive(make_form(repo, FILLED, save=save, key="{title}-{start_date:year}"), scenario)

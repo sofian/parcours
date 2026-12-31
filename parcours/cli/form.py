@@ -14,6 +14,7 @@ from textual.screen import ModalScreen
 from textual.widgets import Collapsible, Footer, Label, Static
 from textual.widgets._collapsible import CollapsibleTitle
 
+from ..core.data import load_category_rows
 from ..core.dates import date_format_hint
 from ..core.draft import check_draft, duplicates
 from ..core.entries import InvalidKey
@@ -139,10 +140,14 @@ class EntryForm(App[FormResult | None]):
 
     def _start_key(self, key: str) -> None:
         self._own_id = None if self._original is None else self._original.get("id") or ""
-        self._taken = [row.get("id") for row in self.context.rows if self._own_id is None or (row.get("id") or "") != self._own_id]
+        self._find_taken()
         self._shown_key = self._first_key = key
         # A key someone typed; any other one follows the values.
         self._key_typed = self._given or bool(key) and key != self._own_id
+
+    def _find_taken(self) -> None:
+        ids = [row.get("id") for row in self.context.rows]
+        self._taken = [key for key in ids if self._own_id is None or (key or "") != self._own_id]
 
     @property
     def _given(self) -> bool:
@@ -256,7 +261,8 @@ class EntryForm(App[FormResult | None]):
         self._focus_first()
 
     def _focus_first(self) -> None:
-        self.go_to("id" if self._given else self._fields[0].name)
+        visible = [spec.name for spec in self._fields if not spec.collapsed and self.is_shown(spec.name)]
+        self.go_to("id" if self._given else next(iter(visible), self._fields[0].name))
 
     # --- Reading the form ----------------------------------------------------
 
@@ -354,15 +360,16 @@ class EntryForm(App[FormResult | None]):
     @on(Edited)
     def _on_edited(self, event: Edited) -> None:
         name = event.field_name
-        self._save_problem = ""
         if name == "id":
-            if self.control("id").value != self._shown_key:
+            if self.control("id").value != self._shown_key:   # not the form's own update
                 self._key_typed = True
+                self._save_problem = ""
             self._refresh()
             return
         value = control_value(self.control(name))
         if value != self._last[name]:
             self._last[name] = value
+            self._save_problem = ""
             spec = self.context.schema.get_field(name)
             if spec.language_of:
                 self._order_languages()
@@ -575,9 +582,12 @@ class EntryForm(App[FormResult | None]):
         try:
             self._save_problem = (self._save(result) if self._save else None) or ""
         except InvalidKey as exc:
-            # Taken by another program since the form opened.
+            # Taken by another program since the form opened: look again at
+            # what is there, which may also be the same entry.
             self._save_problem = str(exc)
-            self._taken.append(result.key)
+            self.context.rows = load_category_rows(self.context.data_dir, self.context.schema.name)
+            self._find_taken()
+            self._find_matches()
             if self._key_typed:
                 self.go_to("id")
         if self._save_problem:
