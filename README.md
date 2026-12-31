@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/sofian/parcours/actions/workflows/tests.yml/badge.svg)](https://github.com/sofian/parcours/actions/workflows/tests.yml)
 
-A personal, portable system for maintaining academic and artistic CV data as structured, git-tracked plain text — with a command-line tool (`parco`) to enter data through a wizard, validate it, and generate CV documents in multiple versions and languages.
+A personal, portable system for maintaining academic and artistic CV data as structured, git-tracked plain text — with a command-line tool (`parco`) to enter data through a form, validate it, and generate CV documents in multiple versions and languages.
 
 > **Status:** the core is implemented and usable today — scaffold a new data repo with `parco init`, enter data with `parco add`/`edit`/`delete`/`list`, validate it with `parco lint`, render a CV with `parco build`, run ad-hoc SQL with `parco query`, count entries with `parco stats`, format citations with `parco list --format citation`, and back everything up to your git remotes with `parco sync`. `parco refresh zotero` isn't built yet — see [`SPECS.md`](SPECS.md)'s "Design status" section for the current, authoritative breakdown of what's built vs. planned.
 
@@ -59,7 +59,7 @@ registered per name: run `parcours --install-completion` if you use the long one
 # Scaffold a brand-new data repo (wizard-driven: name, identity, language(s), currency)
 parco init ~/my-cv
 
-# Add, edit, delete, and browse entries through an interactive wizard
+# Add, edit, delete, and browse entries (add and edit open a form; --plain asks questions instead)
 parco add publications
 parco edit grants --search "FRQSC"
 parco delete presentations --search "ACFAS"
@@ -99,9 +99,11 @@ parco list publications --format citation --style apa
 parco list exhibitions --format text      # one readable line per entry, through views.yaml
 ```
 
-`add`/`edit`/`delete`/`list` never hardcode a category list — `categories/*.yaml` in your data repo defines what exists. `parco schema` shows what's there, every command lists the available categories if you omit one, and a mistyped category or field name gets a "Did you mean …?" suggestion with the valid choices. `add`/`edit` also accept `--field value` flags to pre-fill the wizard (e.g. `parco add grants --funder FRQSC`) without skipping it. `stats`' `--by year` special-case only applies to categories with a real local date field — the shipped `publications` schema keeps its dates in Zotero rather than a local column, so use a category like `grants` for that example.
+`add`/`edit`/`delete`/`list` never hardcode a category list — `categories/*.yaml` in your data repo defines what exists. `parco schema` shows what's there, every command lists the available categories if you omit one, and a mistyped category or field name gets a "Did you mean …?" suggestion with the valid choices. `add`/`edit` also accept `--field value` flags that fill the form in advance (e.g. `parco add grants --funder FRQSC`). `stats`' `--by year` special-case only applies to categories with a real local date field — the shipped `publications` schema keeps its dates in Zotero rather than a local column, so use a category like `grants` for that example.
 
-Every entry has a readable key, such as `village-numerique-2024`, built from its title and year. The wizard proposes it, and you can type your own instead. When you correct a title or a date, it offers the matching key, except for one you chose yourself. Each category's `key:` line sets the recipe (see "Keys" in [`SPECS.md`](SPECS.md)).
+`add` and `edit` open a full-screen form. Move with the arrows or <kbd>Tab</kbd>, press <kbd>F2</kbd> for help on a field, <kbd>Ctrl</kbd>+<kbd>S</kbd> to save and <kbd>Esc</kbd> to leave. It suggests the places, people and events you already entered, warns about likely duplicates, and lets you save an entry you will complete later (`parco lint` keeps track of it). With `--plain`, or when it isn't run in a terminal, `parco` asks one question at a time.
+
+Every entry has a readable key, such as `village-numerique-2024`, built from its title and year. The form proposes it, and you can type your own instead. When you correct a title or a date, it offers the matching key, except for one you chose yourself. Each category's `key:` line sets the recipe (see "Keys" in [`SPECS.md`](SPECS.md)).
 
 **Not built yet** — designed in [`SPECS.md`](SPECS.md) but not implemented:
 
@@ -177,7 +179,7 @@ parcours/
   core/            # schema/vocab/data access, lint, entries, build,
                    # init, identity, profiles, views, dates, names,
                    # matching, handlers — no printing or prompting
-  cli/             # Typer app: owns all prompts, wizards, and output
+  cli/             # Typer app: owns the entry form, prompts, and output
   starter_config/  # bundled starter categories/vocab/translations/
                    # views, copied into a repo by `parco init`
   web/             # future: FastAPI over the same core

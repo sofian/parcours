@@ -21,7 +21,7 @@ CI (GitHub Actions) runs pytest on ubuntu/macos/windows × Python 3.12/3.14, plu
 Hexagonal split, enforced from day one so a web API (FastAPI) or GUI can be added without a rewrite:
 
 - `parcours/core/`. **Never does interactive I/O**: no `print()`, `input()`, `sys.exit()`. Takes structured args, returns structured results (e.g. `lint` returns `LintIssue` objects), or raises typed exceptions (e.g. `DuplicateCandidates(matches=[...])`) instead of warning and prompting.
-- `parcours/cli/main.py` — thin Typer app that owns **all** prompts, confirmations, and output formatting (wizard steps, duplicate picker, "Sync anyway? [y/N]").
+- `parcours/cli/main.py` — thin Typer app that owns **all** prompts, confirmations, and output formatting ("Sync anyway? [y/N]"). `cli/form.py` is the entry form (Textual, imported only when it opens); `cli/wizard.py` the plain questions.
 - `web/`, `gui/` — future, wrapping the same core functions.
 
 Boundary test: could a web API return this as JSON, or a GUI show it as a dialog, without touching the function? If yes → core. If the function's whole job is asking the user something → CLI only.
@@ -64,7 +64,7 @@ YAML per CV variant/language (`profiles/academic-en.yaml`). Sections reference a
 
 ## Behavioral requirements worth preserving
 
-- `add`/`edit` share one wizard code path (edit pre-fills). Flags pre-fill defaults rather than replacing the wizard. Vocab fields use numbered choices; a confirm-before-write screen is shown.
+- `add`/`edit` open one form (edit fills it in; flags fill it in advance). `--plain`, a redirected input or output, or `TERM=dumb` asks plain questions instead. No suggestion is ever selected in advance, typed text is never replaced, and an incomplete entry can be saved, but not an invalid one. Its rules live in the core (`draft.py`, `suggest.py`).
 - Duplicate detection: the `generic` handler reads rules **declared in each category's own schema** (other handlers, like `publications`, implement their own) from a small matcher set (`exact`, `fuzzy`, `overlap`, `same_year`), each with an outcome of `duplicate` (soft warning) or `related` (informational — `students` is the one category that uses this). Never a hard block; the same logic is reused non-interactively by `parco refresh` (Zotero, rates) and `parco import` (CCV).
 - Every `add`/`edit`/`rename`/`delete` auto-commits to git with a descriptive message — git history *is* the undo mechanism (no soft-delete).
 - `parco lint --fix` only applies unambiguous fixes (e.g. whitespace); it never guesses vocab or translation values.

@@ -1,6 +1,6 @@
 # Roadmap
 
-Last updated: 2026-12-30
+Last updated: 2026-12-31
 
 Parcours is built first for one person's daily use: flexible, and simple
 to live with. Capabilities grow from there, and the tool opens up to more
@@ -60,7 +60,7 @@ Why first: keys are how every later slice refers to an entry (links,
 organizations, assistant tools), and a migration costs less the earlier
 it happens.
 
-### 1b. Entry form (`clarifying`)
+### 1b. Entry form (`in progress`)
 
 Replace the one-question-at-a-time wizard of `add` and `edit` with a
 full-screen form in the terminal.
