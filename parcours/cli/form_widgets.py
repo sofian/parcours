@@ -106,6 +106,7 @@ class TextField(Input):
 
     def store(self, text: str) -> None:
         self.value = text
+        self.cursor_position = len(text)
 
     @on(Input.Changed)
     def _edited(self, event: Input.Changed) -> None:
@@ -405,27 +406,28 @@ class FieldRow(Horizontal):
         super().__init__(id=f"row-{name}", classes="row")
         self.field_name = name
         self.control = control
+        self._label = Label("", classes="name", markup=False)
+        self._note = Label("", classes="note", markup=False)
 
     def compose(self):
-        yield Label("", classes="name", markup=False)
+        yield self._label
         with Vertical(classes="field"):
             yield self.control
             if isinstance(self.control, TextField):
                 yield self.control.list
-            yield Label("", classes="note", markup=False)
+            yield self._note
 
     def set_label(self, text: str) -> None:
-        self.query_one(".name", Label).update(text)
+        self._label.update(text)
 
     def set_note(self, text: str, error: bool = False) -> None:
-        note = self.query_one(".note", Label)
-        note.update(text)
-        note.display = bool(text)
-        note.set_class(error, "error")
+        self._note.update(text)
+        self._note.display = bool(text)
+        self._note.set_class(error, "error")
 
     @property
     def note(self) -> str:
-        return str(self.query_one(".note", Label).content)
+        return str(self._note.content)
 
 
 class Ask(ModalScreen[str]):

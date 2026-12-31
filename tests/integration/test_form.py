@@ -4,6 +4,7 @@ its values are invented."""
 import asyncio
 
 import pytest
+from textual import events
 
 from parcours.cli.form import EntryForm, FormContext
 from parcours.core.data import load_category_rows
@@ -94,8 +95,10 @@ async def press(pilot, *keys):
 
 
 async def type_text(pilot, text):
-    await pilot.press(*["space" if char == " " else char for char in text])
-    await pilot.pause()
+    """The last character is a real key press, the rest arrives at once."""
+    if text[:-1]:
+        pilot.app.screen.focused.post_message(events.Paste(text[:-1]))
+    await press(pilot, "space" if text[-1] == " " else text[-1])
 
 
 def screen_text(form):
@@ -598,3 +601,142 @@ def test_works_are_added_as_written(repo):
         await type_text(pilot, "New Work, Again")
         await press(pilot, "ctrl+s")
     assert drive(make_form(repo, FILLED), scenario).values["works"] == "Void [remix]; New Work, Again"
+
+
+# --- The key ----------------------------------------------------------------
+
+KEY = "{title:2}-{start_date:year}"
+
+
+def header(form):
+    return str(form.query_one("#key").content)
+
+
+def test_the_key_follows_the_title_until_it_is_typed(repo):
+    write_csv(repo, "talks", "id,title_en,start_date\nvoid-2027,Other,2020\n")
+
+    async def scenario(form, pilot):
+        assert header(form) == "2027"
+        await go_to(form, pilot, "title_en")
+        await type_text(pilot, "Vast Void")
+        assert header(form) == "vast-void-2027"
+        await go_to(form, pilot, "id")
+        assert form.current == "id"
+        assert form.control("id").value == "vast-void-2027"
+        await press(pilot, *["backspace"] * 14)
+        await type_text(pilot, "void-2027")
+        await press(pilot, "ctrl+s")
+        assert form.is_running and form.current == "id"
+        assert "already used" in form.note("id")
+        await press(pilot, *["backspace"] * 9)
+        await type_text(pilot, "mine")
+        await go_to(form, pilot, "title_en")
+        await type_text(pilot, "s")
+        assert header(form) == "mine"
+        await press(pilot, "ctrl+s")
+    prefill = {**FILLED, "title_en": ""}
+    assert drive(make_form(repo, prefill, key=KEY), scenario).key == "mine"
+
+
+def test_no_key_shows_before_there_is_something_to_make_it_from(repo):
+    async def scenario(form, pilot):
+        assert header(form) == ""
+    drive(make_form(repo, key=KEY), scenario)
+
+
+def test_a_cleared_key_is_generated_again(repo):
+    async def scenario(form, pilot):
+        await go_to(form, pilot, "id")
+        await press(pilot, *["backspace"] * 4)
+        await press(pilot, "shift+tab")
+        assert form.control("id").value == header(form) == "void-2027"
+        await press(pilot, "ctrl+s")
+    assert drive(make_form(repo, {**FILLED, "id": "mine"}, key=KEY), scenario).key == "void-2027"
+
+
+def test_a_given_key_comes_first(repo):
+    async def scenario(form, pilot):
+        assert form.current == "id"
+        await press(pilot, "ctrl+s")
+        assert form.is_running and form.current == "id"
+        assert "can't be blank" in form.note("id")
+        await type_text(pilot, "sample2027")
+        assert header(form) == "sample2027"
+        await press(pilot, "ctrl+s")
+    assert drive(make_form(repo, FILLED, key="given"), scenario).key == "sample2027"
+
+
+def test_no_key_without_templates(repo):
+    async def scenario(form, pilot):
+        assert header(form) == "" and not form.query("#row-id")
+    drive(make_form(repo, FILLED), scenario)
+
+
+OLD = {"id": "void-2027", **FILLED}
+
+
+@pytest.mark.parametrize("answer, key", [(["enter"], "vides-2027"), (["right", "enter"], "void-2027")])
+def test_a_key_that_no_longer_fits(repo, answer, key):
+    async def scenario(form, pilot):
+        await go_to(form, pilot, "title_en")
+        await press(pilot, *["backspace"] * 3)
+        await type_text(pilot, "ides")
+        await press(pilot, "ctrl+s")
+        shown = screen_text(form)
+        assert "void-2027" in shown and "vides-2027" in shown and "Keep the current one" in shown
+        await press(pilot, *answer)
+    assert drive(make_form(repo, original=OLD, key=KEY), scenario).key == key
+
+
+def test_a_chosen_key_is_never_questioned(repo):
+    async def scenario(form, pilot):
+        await go_to(form, pilot, "title_en")
+        await type_text(pilot, "s")
+        await press(pilot, "ctrl+s")
+    assert drive(make_form(repo, original={**OLD, "id": "my-talk"}, key=KEY), scenario).key == "my-talk"
+
+
+# --- Duplicates and help ----------------------------------------------------
+
+def test_a_likely_duplicate(repo):
+    write_csv(repo, "talks", "id,title_en,start_date\nvoid-a,Void,2027-01\n")
+
+    async def scenario(form, pilot):
+        assert "Looks like: void-a" not in screen_text(form)
+        await go_to(form, pilot, "title_en")
+        await type_text(pilot, "id")
+        await pilot.pause(0.3)
+        assert "Looks like: void-a" in screen_text(form)
+        await press(pilot, "ctrl+s", "enter")       # Go back
+        assert form.is_running
+        await press(pilot, "ctrl+s", "right", "enter")
+    result = drive(make_form(repo, {**FILLED, "title_en": "Vo"}), scenario)
+    assert result.values["title_en"] == "Void"
+
+
+def test_an_entry_is_not_its_own_duplicate(repo):
+    write_csv(repo, "talks", "id,title_en,kind,city,start_date\nvoid-2027,Void,talk,Lyon,2027-05\n")
+
+    async def scenario(form, pilot):
+        assert "Looks like" not in screen_text(form)
+        await press(pilot, "ctrl+s")
+    assert drive(make_form(repo, original=OLD, key=KEY), scenario) is not None
+
+
+def test_help_follows_the_cursor(repo):
+    async def scenario(form, pilot):
+        await go_to(form, pilot, "title_en")
+        assert "What the talk is called." not in screen_text(form)
+        await press(pilot, "f2")
+        shown = screen_text(form)
+        assert "Title (en)" in shown and "at least one of Title (en), Title (fr)" in shown and "What the talk is called." in shown
+        await go_to(form, pilot, "start_date")
+        shown = screen_text(form)
+        assert "When it was given." in shown and "required" in shown and "YYYY-MM or YYYY-MM-DD" in shown
+        assert "What the talk is called." not in shown
+        await go_to(form, pilot, "country")
+        assert "optional" in screen_text(form)
+        await go_to(form, pilot, "start_date")
+        await press(pilot, "f2")
+        assert "When it was given." not in screen_text(form)
+    drive(make_form(repo, FILLED), scenario)

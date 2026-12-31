@@ -210,18 +210,18 @@ def test_fix_reports_a_file_left_alone_because_it_is_open(tmp_path, monkeypatch)
 
 
 def test_fix_interactive_proposes_a_new_key_like_edit(tmp_path, monkeypatch):
-    repo = key_repo(tmp_path, monkeypatch, shows="void-2009,Void,Vide,,Oboro,2009\n")
-    result = runner.invoke(app, ["lint", "--fix-interactive"], input="f\n2\n\ny\n")
+    repo = key_repo(tmp_path, monkeypatch, shows="void,Void,,,Oboro,\n")
+    result = runner.invoke(app, ["lint", "--fix-interactive"], input="f\n2009\n\ny\n")
     assert result.exit_code == 0, result.stdout
-    assert "Key: void-2009 → vide-2009" in result.stdout
-    assert rows_of(repo, "shows") == ["vide-2009,Void,Vide,fr,Oboro,2009"]
+    assert "Key: void → void-2009" in result.stdout
+    assert rows_of(repo, "shows") == ["void-2009,Void,,,Oboro,2009"]
 
 
 def test_fix_interactive_asks_no_key_when_it_still_fits(tmp_path, monkeypatch):
-    repo = key_repo(tmp_path, monkeypatch, shows="void-2009,Void,Vide,,Oboro,2009\n")
-    result = runner.invoke(app, ["lint", "--fix-interactive"], input="f\n1\ny\n")
+    repo = key_repo(tmp_path, monkeypatch, shows="void-2009,Void,,,,2009\n")
+    result = runner.invoke(app, ["lint", "--fix-interactive"], input="f\nOboro\ny\n")
     assert result.exit_code == 0, result.stdout
-    assert rows_of(repo, "shows") == ["void-2009,Void,Vide,en,Oboro,2009"]
+    assert rows_of(repo, "shows") == ["void-2009,Void,,,Oboro,2009"]
 
 
 def test_fix_interactive_asks_for_another_key_when_two_differ_only_by_case(tmp_path, monkeypatch):
