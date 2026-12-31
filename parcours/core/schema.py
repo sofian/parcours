@@ -42,6 +42,16 @@ class FieldSpec:
     # `language_of: title` — holds the language `title` was first written
     # in, when the row has it in both (see SPECS.md, "Keys").
     language_of: str | None = None
+    # What the field is for, in a sentence or two: shown by the form's
+    # `F2` and by `parco schema`.
+    help: str | None = None
+    # `collapsed: true` — under "More fields" in the form.
+    collapsed: bool = False
+    # `suggest: true` — the form suggests the values this field already has.
+    suggest: bool = False
+    # `fill_from: city` — when blank, filled from the past entries with the
+    # same `city` (a bare base name stands for a bilingual pair).
+    fill_from: str | None = None
 
     def is_required(self, entry: dict) -> bool:
         if not self.required:
@@ -106,6 +116,21 @@ class CategorySchema:
                 return f
         return None
 
+    def source_fields(self, name: str) -> list[str]:
+        """The fields a bare name stands for: itself, or its bilingual pair."""
+        return [n for n in (name, f"{name}_en", f"{name}_fr") if self.get_field(n) is not None]
+
+    def label(self, name: str) -> str:
+        """A field's name as shown to people: "Title (en)" for `title_en`."""
+        if name == "id":
+            return "Key"
+        base, language = (name[:-3], f" ({name[-2:]})") if name.endswith(("_en", "_fr")) else (name, "")
+        if base == "url":
+            return "URL"
+        if base.startswith("co_"):
+            base = "co-" + base[3:]
+        return base.replace("_", " ").capitalize() + language
+
     def language_field(self) -> FieldSpec | None:
         """The field saying which language the entry's title was first
         written in, if the category has one."""
@@ -167,6 +192,8 @@ def load_category_schema(path: Path) -> CategorySchema:
     for f in fields:
         if f.language_of and not {f"{f.language_of}_en", f"{f.language_of}_fr"} <= names:
             raise SchemaError(f"{raw['name']}: field '{f.name}' is the language of unknown bilingual field '{f.language_of}'")
+        if f.fill_from and not names & {f.fill_from, f"{f.fill_from}_en", f"{f.fill_from}_fr"}:
+            raise SchemaError(f"{raw['name']}: field '{f.name}' is filled from unknown field '{f.fill_from}'")
     lookups = [_load_lookup(raw["name"], entry, names) for entry in raw.get("lookups", [])]
     lookup_names = [lookup.name for lookup in lookups]
     for name in sorted({n for n in lookup_names if lookup_names.count(n) > 1}):

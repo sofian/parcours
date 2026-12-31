@@ -952,6 +952,11 @@ def schema(
     ]
     typer.echo(format_table(["field", "type", "required", "values", "notes"], rows))
     typer.echo("")
+    helped = [f for f in info.fields if f.help]
+    for f in helped:
+        typer.echo(f"{f.name}: {f.help}")
+    if helped:
+        typer.echo("")
     if info.key is not None:
         keys = [info.key] if isinstance(info.key, str) else info.key
         typer.echo(f"Key: {', else '.join(map(str, keys))}{' (typed by hand)' if info.key == GIVEN else ''}")
