@@ -1,0 +1,378 @@
+"""Drives the real entry form with simulated key presses. The schema and
+its values are invented."""
+
+import asyncio
+
+import pytest
+
+from parcours.cli.form import EntryForm, FormContext
+from parcours.core.data import load_category_rows
+from parcours.core.handlers import load_handler
+from parcours.core.handlers.base import HandlerContext
+from parcours.core.keys import KeySettings
+from parcours.core.schema import load_all_schemas
+from parcours.core.vocab import load_vocab
+
+TALKS = """
+name: talks
+fields:
+  - {name: id, generated: true}
+  - {name: title_en, help: What the talk is called.}
+  - {name: title_fr}
+  - {name: language, vocab: language, language_of: title}
+  - {name: status, vocab: status, default: draft}
+  - {name: kind, vocab: kind, required: true}
+  - {name: hours, vocab: kind, skip_when: {kind: poster}}
+  - {name: city, required: true, glossary: city}
+  - {name: country, glossary: country, fill_from: city}
+  - {name: start_date, type: date, precision: month, required: true, help: When it was given.}
+  - {name: end_date, type: date, collapsed: true}
+  - {name: shared, type: bool}
+  - {name: speakers, type: person_list}
+  - {name: works, titles_in: works}
+  - {name: comment, type: text, collapsed: true}
+require_one_of:
+  - [title_en, title_fr]
+dedup:
+  - when: [{fuzzy: [title_en, title_fr]}, {same_year: start_date}]
+    as: duplicate
+"""
+WORKS = """
+name: works
+fields:
+  - {name: id, generated: true}
+  - {name: title_en}
+"""
+VOCAB = "language: [en, fr]\nstatus: [draft, done]\nkind: [talk, poster]\n"
+FILLED = {"title_en": "Void", "kind": "talk", "city": "Lyon", "start_date": "2027-05"}
+
+
+@pytest.fixture
+def repo(tmp_path):
+    (tmp_path / "categories").mkdir()
+    (tmp_path / "entries").mkdir()
+    (tmp_path / "parco.yaml").write_text("{}\n", encoding="utf-8")
+    (tmp_path / "vocab.yaml").write_text(VOCAB, encoding="utf-8")
+    (tmp_path / "categories" / "talks.yaml").write_text(TALKS, encoding="utf-8")
+    (tmp_path / "categories" / "works.yaml").write_text(WORKS, encoding="utf-8")
+    return tmp_path
+
+
+def write_csv(repo, name, text):
+    (repo / "entries" / f"{name}.csv").write_text(text, encoding="utf-8")
+
+
+def make_form(repo, prefill=None, original=None, save=None, key=None):
+    schemas = load_all_schemas(repo / "categories")
+    schema = schemas["talks"]
+    schema.key = key
+    context = FormContext(
+        data_dir=repo, schema=schema, schemas=schemas, vocab=load_vocab(repo / "vocab.yaml"),
+        handler=load_handler(schema, HandlerContext(data_dir=repo)), settings=KeySettings(),
+        rows=load_category_rows(repo, "talks"),
+    )
+    if original is not None:
+        prefill = {**original, **(prefill or {})}
+    return EntryForm(context, prefill or {}, original, save)
+
+
+def drive(form, scenario, size=(80, 24)):
+    """Runs `scenario(form, pilot)` in the open form; returns its result."""
+    async def run():
+        async with form.run_test(size=size) as pilot:
+            await pilot.pause()
+            await scenario(form, pilot)
+            await pilot.pause()
+        return form.return_value
+    return asyncio.run(run())
+
+
+async def press(pilot, *keys):
+    for key in keys:
+        await pilot.press(key)
+        await pilot.pause()
+
+
+async def type_text(pilot, text):
+    await pilot.press(*["space" if char == " " else char for char in text])
+    await pilot.pause()
+
+
+def screen_text(form):
+    return "\n".join("".join(segment.text for segment in strip) for strip in form.screen._compositor.render_strips())
+
+
+async def go_to(form, pilot, name):
+    form.go_to(name)
+    await pilot.pause()
+
+
+# --- Moving -----------------------------------------------------------------
+
+def test_moving_between_fields(repo):
+    async def scenario(form, pilot):
+        assert form.current == "language"          # the language comes first
+        await press(pilot, "down")
+        assert form.current == "title_en"
+        await press(pilot, "down", "down")
+        assert form.current == "status"
+        await press(pilot, "up")
+        assert form.current == "title_fr"
+        await press(pilot, "tab")
+        assert form.current == "status"
+        await press(pilot, "shift+tab", "shift+tab")
+        assert form.current == "title_en"
+        await type_text(pilot, "Void")
+        await press(pilot, "enter")
+        assert form.current == "title_fr"
+        assert form.values()["title_en"] == "Void"
+    drive(make_form(repo), scenario)
+
+
+def test_choosing_in_a_list_goes_to_the_next_field(repo):
+    async def scenario(form, pilot):
+        await go_to(form, pilot, "kind")
+        assert "choose" in screen_text(form)
+        await press(pilot, "enter", "down", "down", "enter")
+        assert (form.values()["kind"], form.current) == ("poster", "city")
+        await go_to(form, pilot, "kind")
+        await press(pilot, "space", "escape")
+        assert (form.values()["kind"], form.current) == ("poster", "kind")
+        assert form.is_running
+    drive(make_form(repo), scenario)
+
+
+def test_every_field_can_be_reached_in_a_small_window(repo):
+    async def scenario(form, pilot):
+        await press(pilot, "end")
+        form.show_more()
+        await pilot.pause()
+        await go_to(form, pilot, "language")
+        seen = {}
+        for _ in range(30):
+            if form.current:
+                region = form.control(form.current).region
+                seen[form.current] = form.query_one("#body").region.contains_region(region)
+            await press(pilot, "tab")
+        assert set(seen) == {f.name for f in form.context.schema.fields} - {"id"}
+        assert all(seen.values()), seen
+    drive(make_form(repo), scenario)
+
+
+# --- Values -----------------------------------------------------------------
+
+def test_blank_and_default_choices(repo):
+    async def scenario(form, pilot):
+        assert "default" in screen_text(form)
+        assert (form.values()["language"], form.values()["status"]) == ("", "draft")
+    drive(make_form(repo), scenario)
+
+    async def on_edit(form, pilot):
+        assert form.values()["status"] == ""       # an old blank stays blank
+    drive(make_form(repo, original={"id": "a", **FILLED, "status": None}), on_edit)
+
+
+def test_saving_a_complete_entry(repo):
+    async def scenario(form, pilot):
+        await press(pilot, "ctrl+s")
+    result = drive(make_form(repo, FILLED), scenario)
+    assert result.key is None
+    assert {name: value for name, value in result.values.items() if value} == {**FILLED, "status": "draft"}
+    assert list(result.values) == [
+        "title_en", "title_fr", "language", "status", "kind", "hours", "city", "country", "start_date", "end_date",
+        "shared", "speakers", "works", "comment",
+    ]
+
+
+def test_an_old_value_its_list_no_longer_has_is_kept(repo):
+    original = {"id": "a", **FILLED, "status": "archived", "shared": "maybe"}
+
+    async def scenario(form, pilot):
+        await go_to(form, pilot, "status")
+        assert "archived" in screen_text(form)
+        await press(pilot, "ctrl+s")
+    result = drive(make_form(repo, original=original), scenario)
+    assert (result.values["status"], result.values["shared"]) == ("archived", "maybe")
+
+
+def test_square_brackets_are_text(repo):
+    async def scenario(form, pilot):
+        await go_to(form, pilot, "title_fr")
+        await type_text(pilot, "[b]Vide[/b]")
+        await go_to(form, pilot, "status")
+        shown = screen_text(form)
+        assert "Work [remix]" in shown and "[b]Vide[/b]" in shown and "old [x]" in shown
+        await press(pilot, "ctrl+s")
+    prefill = {**FILLED, "title_en": "Work [remix]", "comment": "a [note]", "status": "old [x]"}
+    result = drive(make_form(repo, original={"id": "a", **prefill}), scenario)
+    assert result.values["title_en"] == "Work [remix]"
+    assert result.values["title_fr"] == "[b]Vide[/b]"
+    assert result.values["comment"] == "a [note]"
+
+
+def test_yes_and_no(repo):
+    async def scenario(form, pilot):
+        await go_to(form, pilot, "shared")
+        await press(pilot, "enter", "down", "enter", "ctrl+s")
+    assert drive(make_form(repo, FILLED), scenario).values["shared"] == "true"
+
+
+def test_the_chosen_language_comes_first(repo):
+    def order(form):
+        names = [row.field_name for row in form.query("FieldRow")]
+        return [name for name in names if name.startswith("title")]
+
+    async def scenario(form, pilot):
+        await go_to(form, pilot, "language")
+        await press(pilot, "enter", "down", "down", "enter")
+        assert order(form) == ["title_fr", "title_en"]
+        assert form.current == "title_fr"
+        assert (form.values()["title_en"], form.values()["title_fr"]) == ("Void", "Vide")
+        await press(pilot, "up", "enter", "up", "up", "enter")
+        assert form.values()["language"] == ""
+        assert order(form) == ["title_en", "title_fr"]
+    drive(make_form(repo, {**FILLED, "title_fr": "Vide"}), scenario)
+
+
+def test_long_text_wraps_and_enter_goes_on(repo):
+    async def scenario(form, pilot):
+        await go_to(form, pilot, "comment")
+        assert form.control("comment").size.height == 1
+        form.control("comment").insert("word " * 30)
+        await pilot.pause()
+        assert 2 <= form.control("comment").size.height <= 4
+        await press(pilot, "enter")
+        assert form.current != "comment"
+        assert form.values()["comment"] == ("word " * 30).strip()
+        await go_to(form, pilot, "comment")
+        lines = 0
+        while form.current == "comment":
+            await press(pilot, "up")
+            lines += 1
+        assert (lines, form.current) == (form.control("comment").wrapped_document.height, "end_date")
+    drive(make_form(repo), scenario)
+
+
+# --- Collapsed and skipped fields -------------------------------------------
+
+def test_collapsed_fields(repo):
+    async def closed(form, pilot):
+        assert not form.is_shown("end_date")
+        assert "More fields" in screen_text(form)
+        await go_to(form, pilot, "end_date")
+        assert form.is_shown("end_date")
+    drive(make_form(repo), closed, size=(80, 40))
+
+    async def opened(form, pilot):
+        assert form.is_shown("end_date")
+    drive(make_form(repo, {"comment": "Check the date"}), opened)
+
+
+def test_a_problem_opens_the_collapsed_fields(repo):
+    async def scenario(form, pilot):
+        await go_to(form, pilot, "end_date")
+        await type_text(pilot, "soon")
+        form.show_more(False)
+        await pilot.pause()
+        await press(pilot, "ctrl+s")
+        assert (form.is_shown("end_date"), form.current) == (True, "end_date")
+    assert drive(make_form(repo, FILLED), scenario) is None
+
+
+def test_a_field_that_does_not_apply_disappears(repo):
+    async def scenario(form, pilot):
+        assert form.is_shown("hours")
+        await go_to(form, pilot, "kind")
+        await press(pilot, "enter", "down", "enter")
+        assert not form.is_shown("hours")
+        assert form.current == "city"
+        await press(pilot, "ctrl+s")
+    assert drive(make_form(repo, {**FILLED, "hours": "talk"}), scenario).values["hours"] == ""
+
+
+# --- Problems ---------------------------------------------------------------
+
+def test_nothing_is_flagged_before_a_field_is_left(repo):
+    async def scenario(form, pilot):
+        await go_to(form, pilot, "start_date")
+        assert form.note("start_date") == ""
+        await type_text(pilot, "2027-13")
+        assert form.note("start_date") == ""
+        await press(pilot, "enter")
+        assert "not a valid date" in form.note("start_date")
+        assert form.note("city") == form.note("title_en") == ""
+        await go_to(form, pilot, "start_date")
+        await press(pilot, "backspace", "2")
+        assert form.note("start_date") == ""        # corrected: gone at once
+    drive(make_form(repo), scenario)
+
+
+def test_an_invalid_value_stops_saving(repo):
+    async def scenario(form, pilot):
+        await press(pilot, "ctrl+s")
+        assert form.current == "start_date"
+        assert "not a valid date" in form.note("start_date")
+    assert drive(make_form(repo, {**FILLED, "start_date": "2027-13"}), scenario) is None
+
+
+def test_an_old_invalid_value_only_warns(repo):
+    async def scenario(form, pilot):
+        assert "not a valid date" in form.note("start_date")
+        await press(pilot, "ctrl+s")
+    original = {"id": "a", **FILLED, "start_date": "2027-13"}
+    assert drive(make_form(repo, original=original), scenario).values["start_date"] == "2027-13"
+
+
+def test_missing_values_can_wait(repo):
+    async def go_back(form, pilot):
+        await press(pilot, "ctrl+s")
+        assert "Missing: City" in screen_text(form)
+        await press(pilot, "enter")
+        assert form.current == "city"
+        assert "Missing" in form.note("city")
+        await press(pilot, "ctrl+s", "escape")
+        assert form.is_running
+    assert drive(make_form(repo, {**FILLED, "city": ""}), go_back) is None
+
+    async def save_incomplete(form, pilot):
+        await press(pilot, "ctrl+s", "right", "enter")
+    result = drive(make_form(repo, {**FILLED, "city": "", "title_en": ""}), save_incomplete)
+    assert (result.values["city"], result.values["title_en"]) == ("", "")
+
+
+def test_a_refused_save_keeps_the_form_open(repo):
+    answers = ["The file is locked.", None]
+    seen = []
+
+    def save(result):
+        seen.append(result.values["title_en"])
+        return answers[len(seen) - 1]
+
+    async def scenario(form, pilot):
+        await press(pilot, "ctrl+s")
+        assert "The file is locked." in screen_text(form)
+        assert form.values()["title_en"] == "Void"
+        await press(pilot, "ctrl+s")
+    assert drive(make_form(repo, FILLED, save=save), scenario).values["title_en"] == "Void"
+    assert seen == ["Void", "Void"]
+
+
+# --- Leaving ----------------------------------------------------------------
+
+def test_escape_leaves_an_untouched_form(repo):
+    async def scenario(form, pilot):
+        await press(pilot, "escape")
+        assert not form.is_running
+    assert drive(make_form(repo, FILLED), scenario) is None
+
+
+@pytest.mark.parametrize("quit_key", ["escape", "ctrl+q"])
+def test_leaving_a_changed_form_asks(repo, quit_key):
+    async def scenario(form, pilot):
+        await go_to(form, pilot, "title_en")
+        await type_text(pilot, "Void")
+        await press(pilot, quit_key, "enter")       # Keep editing
+        assert form.is_running and form.values()["title_en"] == "Void"
+        await press(pilot, quit_key, "right", "enter")
+        assert not form.is_running
+    assert drive(make_form(repo), scenario) is None
