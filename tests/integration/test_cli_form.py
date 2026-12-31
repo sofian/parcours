@@ -164,6 +164,32 @@ def test_a_failed_commit_still_says_the_row_is_written(tmp_path, monkeypatch, te
     assert ids_of(repo, "shows") == ["a"]
 
 
+@pytest.mark.parametrize("args, shows", [
+    (["add", "shows"], ""), (["edit", "shows", "--search", "void"], VOID),
+])
+def test_git_busy_elsewhere_still_says_the_row_is_written(tmp_path, monkeypatch, terminal, args, shows):
+    repo = key_repo(tmp_path, monkeypatch, shows=shows)
+    (repo / ".git" / "index.lock").touch()   # what any git command running meanwhile leaves
+    fill_form(monkeypatch, saves("a", {"venue": "Oboro", "date": "2010"}))
+    result = runner.invoke(app, args, input="1\n")
+    assert result.exit_code == 1
+    assert "Row written, but the commit failed" in result.stdout and "index.lock" in result.stdout
+    assert ids_of(repo, "shows") == ["a"]
+
+
+def test_columns_the_schema_does_not_know_are_kept(tmp_path, monkeypatch, terminal):
+    repo = key_repo(tmp_path, monkeypatch)
+    write_rows(repo, "tools", "id,name,shelf", "t1,Drill,A3\nt2,Saw,B1\n")
+    git(repo, "commit", "-am", "Shelves")
+    fill_form(monkeypatch, saves("t1", {"name": "Big drill"}))
+    assert runner.invoke(app, ["edit", "tools", "--search", "drill"], input="1\n").exit_code == 0
+    fill_form(monkeypatch, saves("t3", {"name": "Lathe"}))
+    assert runner.invoke(app, ["add", "tools"]).exit_code == 0
+    assert (repo / "entries" / "tools.csv").read_text(encoding="utf-8") == (
+        "id,name,shelf\nt1,Big drill,A3\nt2,Saw,B1\nt3,Lathe,\n"
+    )
+
+
 def test_other_pending_changes_are_not_committed(tmp_path, monkeypatch, terminal):
     repo = key_repo(tmp_path, monkeypatch, shows=VOID)
     write_rows(repo, "shows", HEADER, VOID.replace("Oboro", "Elsewhere"))

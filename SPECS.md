@@ -3059,7 +3059,8 @@ always use them.
   duplicates are shown, never blocking.
 
 Both write through the same `core/entries.py` functions, which commit each
-write to the data repo (see Auto-commit, below).
+write to the data repo (see Auto-commit, below). Columns the schema doesn't
+have are kept in the CSV, after the others.
 
 ### Finding a row to edit or delete (substring search, picked from a table)
 `--search "<text>"` matches case-insensitively as a substring against
