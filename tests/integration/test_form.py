@@ -9,6 +9,7 @@ from textual import events
 
 import parcours
 from parcours.cli.form import EntryForm, FormContext
+from parcours.cli.form_widgets import Edited
 from parcours.core.data import load_category_rows
 from parcours.core.entries import InvalidKey
 from parcours.core.handlers import load_handler
@@ -794,3 +795,20 @@ def test_a_generated_key_taken_meanwhile_is_explained_and_the_duplicate_noticed(
         assert "already have" in screen_text(form)
         assert saved == [None]
     drive(make_form(repo, FILLED, save=save, key="{title}-{start_date:year}"), scenario)
+
+
+@pytest.mark.parametrize("late", [
+    lambda form: form.on_descendant_focus(),
+    lambda form: form.on_descendant_blur(events.DescendantBlur(form.control("title_en"))),
+    lambda form: form._on_edited(Edited("title_en")),
+    lambda form: form._go_on(),
+], ids=["focus", "blur", "edited", "done"])
+def test_an_event_handled_once_the_form_is_closed_is_harmless(repo, late):
+    form = make_form(repo, FILLED)
+
+    async def run():
+        async with form.run_test() as pilot:
+            await go_to(form, pilot, "title_en")
+        assert not form.screen_stack
+        late(form)
+    asyncio.run(run())

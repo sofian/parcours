@@ -283,6 +283,11 @@ class EntryForm(App[FormResult | None]):
         return row.display and not (self._more is not None and self._more.collapsed and self._more in row.ancestors)
 
     @property
+    def focused(self):
+        """Nothing once the form is closed: events can still come in then."""
+        return super().focused if self.screen_stack else None
+
+    @property
     def current(self) -> str | None:
         """The field holding the cursor."""
         return self._field_of(self.focused)
@@ -344,7 +349,8 @@ class EntryForm(App[FormResult | None]):
 
     @on(Done)
     def _go_on(self) -> None:
-        self.action_move(1)
+        if self.screen_stack:   # empty once the form is closed
+            self.action_move(1)
 
     def show_more(self, shown: bool = True) -> None:
         if self._more is not None:
