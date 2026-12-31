@@ -17,6 +17,7 @@ class LintIssue:
     field: str | None
     message: str
     severity: str = "error"
+    kind: str = "invalid"  # or "missing": blank where a value is needed
 
 
 def _is_blank(value) -> bool:
@@ -43,7 +44,7 @@ def validate_common(schema: CategorySchema, entry: dict, vocab: dict) -> list[Li
 
         if blank and f.is_required(entry):
             issues.append(LintIssue(
-                schema.name, row_id, f.name, f"'{f.name}' is required but blank",
+                schema.name, row_id, f.name, f"'{f.name}' is required but blank", kind="missing",
             ))
             continue
 
@@ -95,7 +96,7 @@ def validate_common(schema: CategorySchema, entry: dict, vocab: dict) -> list[Li
     for group in schema.require_one_of:
         if not any(not _is_blank(entry.get(name)) for name in group):
             issues.append(LintIssue(
-                schema.name, row_id, None, f"At least one of {group} must be filled",
+                schema.name, row_id, None, f"At least one of {group} must be filled", kind="missing",
             ))
 
     return issues
