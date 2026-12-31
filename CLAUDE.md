@@ -4,21 +4,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-The core and CLI are implemented and tested (`init`, `add`/`edit`/`rename`/`delete`/`list`, `lint`, `build`, `query`, `stats`, `import ccv`, `refresh rates`, `commit`, `sync`). `SPECS.md` is the source of truth for how things work — read it before making architectural decisions, and update it when a decision changes.
+`SPECS.md` is the source of truth for how things work — read it before making architectural decisions, and update it when a decision changes.
 
 `ROADMAP.md` lists what comes next as ordered slices. Before starting a slice, clarify it interactively with the maintainer until it is fully defined (design in `docs/superpowers/specs/`, then a plan); only then write code. Update the slice's status in `ROADMAP.md` as it moves.
 
 **Parcours** is a personal, git-tracked academic/artistic CV data system (CLI command: `parco`). CSV files are the source of truth; DuckDB queries them in place; output goes to RenderCV (PDF/LaTeX/Typst/HTML) or Pandoc (DOCX), with citeproc + CSL for citations. Built for one user but meant to be reusable, so **nothing person-specific may be hardcoded** — categories, vocab, translations, and profiles are all config.
 
-## Planned stack and commands
+## Dependencies and CI
 
-Python ≥3.12, Typer CLI, DuckDB, pytest, `platformdirs`. Pandoc is an external dependency (DOCX output, not built yet; CI will have to install it on all three OSes). Once scaffolded, the spec expects:
-
-```
-pip install -e ".[dev]"
-pytest tests/ -v
-pytest tests/unit/test_entries.py::test_name   # single test
-```
+Pandoc is an external dependency (DOCX output, not built yet; CI will have to install it on all three OSes).
 
 CI (GitHub Actions) runs pytest on ubuntu/macos/windows × Python 3.12/3.14, plus `parco lint`/`list`/`build` on the sample data repo in `tests/fixtures/sample_repo/` (never run a writing command inside it: see `tests/fixtures/README.md`).
 
@@ -26,7 +20,7 @@ CI (GitHub Actions) runs pytest on ubuntu/macos/windows × Python 3.12/3.14, plu
 
 Hexagonal split, enforced from day one so a web API (FastAPI) or GUI can be added without a rewrite:
 
-- `parcours/core/` — `data.py`, `entries.py`, `lint.py`, `build.py`, `cite.py`, `sync.py`, `vocab.py`. **Never does interactive I/O**: no `print()`, `input()`, `sys.exit()`. Takes structured args, returns structured results (e.g. `lint` returns `LintIssue` objects), or raises typed exceptions (e.g. `DuplicateCandidates(matches=[...])`) instead of warning and prompting.
+- `parcours/core/`. **Never does interactive I/O**: no `print()`, `input()`, `sys.exit()`. Takes structured args, returns structured results (e.g. `lint` returns `LintIssue` objects), or raises typed exceptions (e.g. `DuplicateCandidates(matches=[...])`) instead of warning and prompting.
 - `parcours/cli/main.py` — thin Typer app that owns **all** prompts, confirmations, and output formatting (wizard steps, duplicate picker, "Sync anyway? [y/N]").
 - `web/`, `gui/` — future, wrapping the same core functions.
 
@@ -42,7 +36,6 @@ Boundary test: could a web API return this as JSON, or a GUI show it as a dialog
 - `translations.csv` (`id, category, en, fr`) holds **all** UI-facing strings. A missing translation must fail loudly (or warn) — never silently fall back to another language.
 - A CSL-JSON export is canonical for bibliographic metadata — Zotero + Better BibTeX is the reference/most-tested path, but any tool that can produce a CSL-JSON file (EndNote, Mendeley, Paperpile, a hand-maintained file, etc.) works identically, since `PublicationsHandler` only ever reads that JSON file, never Zotero itself. The publications CSV stores the citekey as its `id` (the exported record's own) plus CV-only fields.
 - All categories are equal — none is special-cased in the core. Each schema names a `handler` module (default `generic`; `publications` for citekey/Zotero/citation behavior, DOI+fuzzy dedup, CSL `type_map`; custom ones by dotted import path, never auto-loaded from the data repo). Handlers live in the core layer (no prompting/printing); a `CategoryHandler` base class (generic defaults) plus `runtime_checkable` capability Protocols (`Citable`, `Importable`) found via `isinstance`. `review`, `catalog` and `press` reuse the full `publications` handler (its `type_map`→`type` derivation is optional, skipped when a schema declares neither).
-- **Design status: complete for v1.** All twenty-one category schemas, `vocab.yaml`, `views.yaml`, and `identity.yaml` are drafted in `SPECS.md`, cross-checked against a real CCV export and the user's own LaTeX CV. What's left is implementation, not design — see SPECS.md's "Design status" section.
 - **Categories:** publications, grants, artworks, students, teaching, service, outreach, presentations, press, review, catalog, education, positions, recognitions, exhibitions, curatorship, events, residencies, software, skills, organizations. Full field-by-field detail lives in SPECS.md's "Category schemas" — don't duplicate it here; a few things worth remembering when touching this area:
   - `review`/`catalog`/`press` reuse the `publications` handler (third-party reception of your work, not your own output). Press assumes every item is in Zotero, so the CSV keeps only a citekey (its `id`), `program` and descriptions.
   - `education` shares its `degree_type`/`degree_status` vocab with `students`; `recognitions` shares its `amount`/`currency` shape with `grants`.
