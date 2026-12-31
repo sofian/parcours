@@ -101,12 +101,29 @@ values of the schema are preselected on `add`, as today.
 **Lists of several values.** `person_list` and `titles_in:` fields use
 the same widget: values are added one by one and each can be removed.
 
-**People.** "Ada Exemple" becomes "Exemple, Ada". A name typed with a
-comma is kept as is, which is how to enter one whose family name comes
-first. A comma at the end ("MC Dousey,") keeps a single name whole, and
-is not stored. A name already known without a comma is kept too, and
-names already in an entry are never rewritten. Each name shows in its
-final form before saving.
+**People.** A name is stored `Last, First` and shown "First Last". A name
+stored without a comma is shown exactly as written, which already covers
+stage names ("MC Dousey") and names whose family name comes first
+("Li Modèle"). The form never guesses between the two:
+
+- A known name, a name typed with a comma and a single word are added
+  directly.
+- A new name of several words without a comma opens a short list, the
+  usual form already highlighted, so a second `Enter` accepts it:
+
+```
+ Co-presenters     [ Li Modèle                            ]
+                   │ Modèle, Li  family name: Modèle       │
+                   │ Li Modèle   keep exactly as written   │
+```
+
+- A name of three words or more offers each place the comma can go
+  ("Exemple, Ada Modèle" / "Modèle Exemple, Ada"), the shortest family
+  name first.
+- `Esc` goes back to the text. Leaving the field or saving with such a
+  name pending asks the same question first.
+
+Names already in an entry are never rewritten.
 
 **Help.** `F2` opens a short panel above the status line: the field's
 `help:` text, the expected form (such as a date's precision) and
@@ -222,13 +239,15 @@ converts it once, with a throwaway script tried on a copy first:
   schemas, keeping the maintainer's own changes;
 - add the label, and show the moderation in its presentations view, after
   "With ...";
-- fill `moderators`.
+- fill `moderators`;
+- write without a comma a name whose family name comes first, which the
+  CVs now show reversed.
 
 The script moves the names out of the
 sentences "Moderator: ..." / "Modératrice: ...".
 The maintainer reviews the names, and the CVs before and after, before
 anything is applied: some names put the family name first. The only
-expected change on the CVs is the added moderation.
+expected changes on the CVs are the added moderation and that name.
 
 ## Plain questions
 
