@@ -120,6 +120,14 @@ class CategorySchema:
         """The fields a bare name stands for: itself, or its bilingual pair."""
         return [n for n in (name, f"{name}_en", f"{name}_fr") if self.get_field(n) is not None]
 
+    def title_fields(self) -> list[str]:
+        """The fields holding a name an entry goes by: its title, short
+        title and series, in any language."""
+        return [
+            name for name in self.field_names()
+            if any(name == base or name.startswith(f"{base}_") for base in ("title", "short_title", "series"))
+        ]
+
     def label(self, name: str) -> str:
         """A field's name as shown to people: "Title (en)" for `title_en`."""
         if name == "id":
