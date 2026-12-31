@@ -5,19 +5,32 @@ key:                               # tried in order; the next one when the key i
   - "{name:2}-{organization:2}-{date:year}"
 fields:
   - {name: id,               generated: true}
-  - {name: weight,           type: int}                                # optional; higher = appears earlier, refines/overrides date-based ordering
-  - {name: recognition_type, required: true, vocab: recognition_type}   # citation / distinction / prize
-  - {name: name_en}
-  - {name: name_fr}                                                     # free text — usually only one filled, see require_one_of
-  - {name: organization,     required: true, glossary: organization}  # free text — refTable or "Other Organization" fallback, same pattern as positions/education
-  - {name: role,             vocab: recognition_role, default: recipient}  # recipient / educator — for an award given to a student you supervised
-  - {name: date,             type: date, precision: month, required: true}
-  - {name: end_date,         type: date, precision: month}              # blank for one-time citations; set for fellowship-like awards with a disbursement period
-  - {name: amount,           type: number}
-  - {name: currency,         default: $currency.default}
-  - {name: description_en}
-  - {name: description_fr}
-  - {name: comment,      type: text}                               # notes for whoever enters the data; never on a CV by default, skipped by --search
+  - {name: weight, type: int, collapsed: true,
+     help: "Optional number: higher ones appear earlier on a CV, before the order by date."}
+  - {name: recognition_type, required: true, vocab: recognition_type,
+     help: "What kind of recognition it is."}
+  - {name: name_en,
+     help: "The award's name in English. One language is enough when it has no translation."}
+  - {name: name_fr,
+     help: "The award's name in French. One language is enough when it has no translation."}
+  - {name: organization, required: true, glossary: organization,
+     help: "Who gives it."}
+  - {name: role, vocab: recognition_role, default: recipient,
+     help: "recipient: it is yours. educator: a student you supervised received it."}
+  - {name: date, type: date, precision: month, required: true,
+     help: "When it was given, or when a fellowship starts."}
+  - {name: end_date, type: date, precision: month,
+     help: "When a fellowship ends. Blank for an award given once."}
+  - {name: amount, type: number,
+     help: "The total, in digits only, e.g. 5000."}
+  - {name: currency, default: $currency.default,
+     help: "Three-letter code, e.g. CAD. Blank means the default currency in parco.yaml."}
+  - {name: description_en, collapsed: true,
+     help: "In English, a sentence or two."}
+  - {name: description_fr, collapsed: true,
+     help: "In French, a sentence or two."}
+  - {name: comment, type: text, collapsed: true,
+     help: "Notes to yourself. Never on a CV by default, and skipped by `--search`."}
 list_fields: [name, organization, recognition_type, date]   # default `parco list` columns, in order (id is always first)
 require_one_of:
   - [name_en, name_fr]

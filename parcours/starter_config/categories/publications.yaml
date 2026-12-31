@@ -10,12 +10,20 @@ options:
     chapter: book-chapter
     book: book
 fields:
-  - {name: id,       generated: true}    # the citekey, typed on `add`: must resolve in the export
-  - {name: weight,   type: int}                             # optional; higher = appears earlier, refines/overrides date-based ordering
-  - {name: status,   required: true, vocab: publication_status}
-  - {name: selection, vocab: selection}                    # invited / refereed / organized — blank = not decided
-  - {name: featured, type: bool}                            # "selected publications"
-  - {name: note_en,  type: text}                            # e.g. "Best paper award"
-  - {name: note_fr,  type: text}
-  - {name: comment,      type: text}                               # notes for whoever enters the data; never on a CV by default, skipped by --search
+  - {name: id, generated: true,
+     help: "The citation key in your bibliography export, which holds the title, authors and date."}
+  - {name: weight, type: int, collapsed: true,
+     help: "Optional number: higher ones appear earlier on a CV, before the order by date."}
+  - {name: status, required: true, vocab: publication_status,
+     help: "How far it is from being published. Decides whether a CV can show it."}
+  - {name: selection, vocab: selection,
+     help: "refereed: peer-reviewed or accepted through a call. invited: someone asked you. organized: your own publication. Blank when not decided."}
+  - {name: featured, type: bool, collapsed: true,
+     help: "Yes to list it among your selected publications."}
+  - {name: note_en, type: text, collapsed: true,
+     help: "In English, e.g. Best paper award."}
+  - {name: note_fr, type: text, collapsed: true,
+     help: "In French, e.g. Prix du meilleur article."}
+  - {name: comment, type: text, collapsed: true,
+     help: "Notes to yourself. Never on a CV by default, and skipped by `--search`."}
 list_fields: [status, selection]   # default `parco list` columns, in order (id is always first)

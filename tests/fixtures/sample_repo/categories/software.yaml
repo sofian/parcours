@@ -3,15 +3,24 @@ handler: generic
 key: "{title:2}-{start_date:year}"
 fields:
   - {name: id,             generated: true}
-  - {name: weight,         type: int}                             # optional; higher = appears earlier, refines/overrides date-based ordering
-  - {name: role,           required: true, vocab: software_role}   # lead-developer / co-developer / developer / contributor
-  - {name: title,          required: true}                         # project name, e.g. "Plaquette" — a proper noun, no translation
-  - {name: description_en, required: true}
-  - {name: description_fr, required: true}                         # e.g. "open source framework for creative physical computing" / French
-  - {name: start_date,     type: date, precision: year, required: true}
-  - {name: end_date,       type: date, precision: year}           # blank = ongoing
-  - {name: url}
-  - {name: comment,      type: text}                               # notes for whoever enters the data; never on a CV by default, skipped by --search
+  - {name: weight, type: int, collapsed: true,
+     help: "Optional number: higher ones appear earlier on a CV, before the order by date."}
+  - {name: role, required: true, vocab: software_role,
+     help: "Your part in the project."}
+  - {name: title, required: true,
+     help: "The project's name, which isn't translated."}
+  - {name: description_en, required: true,
+     help: "What it is, in English, e.g. open source framework for physical computing."}
+  - {name: description_fr, required: true,
+     help: "What it is, in French."}
+  - {name: start_date, type: date, precision: year, required: true,
+     help: "When it began; a year is enough."}
+  - {name: end_date, type: date, precision: year,
+     help: "When it ended. Blank while it is ongoing."}
+  - {name: url, collapsed: true,
+     help: "Its web site or its code."}
+  - {name: comment, type: text, collapsed: true,
+     help: "Notes to yourself. Never on a CV by default, and skipped by `--search`."}
 list_fields: [title, role, start_date, end_date]   # default `parco list` columns, in order (id is always first)
 dedup:
   - when: [{fuzzy: title}, {overlap: [start_date, end_date]}]

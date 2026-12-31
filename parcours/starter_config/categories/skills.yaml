@@ -5,12 +5,18 @@ key:                               # tried in order; the next one when the key i
   - "{name:2}-{category}"
 fields:
   - {name: id,        generated: true}
-  - {name: weight,    type: int}                              # optional; higher = appears earlier — the ordering mechanism here, since skills have no dates at all
-  - {name: category,  required: true, vocab: skill_category}   # expertise / programming / framework / platform / software / spoken-language / other
-  - {name: name_en}                                             # untranslated technical terms just go here, name_fr left blank
-  - {name: name_fr}
-  - {name: level,     vocab: language_level}                    # native / fluent / intermediate / basic — spoken-language only
-  - {name: comment,      type: text}                               # notes for whoever enters the data; never on a CV by default, skipped by --search
+  - {name: weight, type: int, collapsed: true,
+     help: "Optional number: higher ones appear earlier on a CV, before the order by date."}
+  - {name: category, required: true, vocab: skill_category,
+     help: "The group it is listed under."}
+  - {name: name_en,
+     help: "In English. A technical term that isn't translated goes here alone."}
+  - {name: name_fr,
+     help: "In French. Blank for a term that isn't translated."}
+  - {name: level, vocab: language_level, collapsed: true,
+     help: "Only for a spoken language."}
+  - {name: comment, type: text, collapsed: true,
+     help: "Notes to yourself. Never on a CV by default, and skipped by `--search`."}
 list_fields: [name, category, level]   # default `parco list` columns, in order (id is always first)
 require_one_of:
   - [name_en, name_fr]

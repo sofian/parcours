@@ -3,20 +3,34 @@ handler: generic
 key: titled                        # a shared template, in parco.yaml
 fields:
   - {name: id,           generated: true}
-  - {name: weight,       type: int}                                # optional; higher = appears earlier, refines/overrides date-based ordering
-  - {name: title_en}
-  - {name: title_fr}                                                # usually only one filled
-  - {name: language, vocab: language, language_of: title}   # the original's, when the two titles differ; the key uses it
-  - {name: event, glossary: organization}                              # free text — festival/series, e.g. "MUTEK Forum"
-  - {name: venue, glossary: organization}                              # free text — hosting institution, e.g. "National Gallery"
-  - {name: city,         required: true, glossary: city}
-  - {name: country,      required: true, required_unless: {city: Online}, glossary: country}                              # pre-populated in translations.csv at `init`, see Translations
-  - {name: curator}                                                  # free text — credited curator(s)
-  - {name: start_date,   type: date, precision: year, required: true}
-  - {name: end_date,     type: date, precision: year, required: true}  # same as start_date for a single-day event
-  - {name: format,       vocab: exhibition_format, default: exhibition}  # blank counts as exhibition; showcase/performance get their own CV sections
-  - {name: artworks,     titles_in: artworks}                      # titles of the works shown, `;`-separated; lint warns on a title not in artworks
-  - {name: comment,      type: text}                               # notes for whoever enters the data; never on a CV by default, skipped by --search
+  - {name: weight, type: int, collapsed: true,
+     help: "Optional number: higher ones appear earlier on a CV, before the order by date."}
+  - {name: title_en,
+     help: "The exhibition's title in English. Blank when it goes by the event's name."}
+  - {name: title_fr,
+     help: "The exhibition's title in French. Blank when it goes by the event's name."}
+  - {name: language, vocab: language, language_of: title,
+     help: "The language of the original title, when there is one in each. The key uses it."}
+  - {name: event, glossary: organization,
+     help: "The festival or series it was part of, e.g. MUTEK Forum. An event or a venue is needed."}
+  - {name: venue, glossary: organization,
+     help: "The place that hosted it, e.g. National Gallery. An event or a venue is needed."}
+  - {name: city, required: true, glossary: city,
+     help: "Where it took place, e.g. The Hague; Online for an online event. Its French and English names go in translations.csv."}
+  - {name: country, required: true, required_unless: {city: Online}, glossary: country, fill_from: city,
+     help: "e.g. Netherlands. Not needed when the city is Online."}
+  - {name: curator,
+     help: "Who curated it, as it should read on a CV."}
+  - {name: start_date, type: date, precision: year, required: true,
+     help: "The opening; a year is enough."}
+  - {name: end_date, type: date, precision: year, required: true,
+     help: "The last day. The same as the start for a single day."}
+  - {name: format, vocab: exhibition_format, default: exhibition, collapsed: true,
+     help: "Blank means exhibition. showcase: a one-day presentation, e.g. at the end of a residency."}
+  - {name: artworks, titles_in: artworks,
+     help: "The titles of your works that were shown, as they are in artworks."}
+  - {name: comment, type: text, collapsed: true,
+     help: "Notes to yourself. Never on a CV by default, and skipped by `--search`."}
 list_fields: [title, event, venue, start_date, end_date]   # default `parco list` columns, in order (id is always first)
 require_one_of:
   - [event, venue]                                                   # title is optional: festival appearances are named by event

@@ -5,20 +5,34 @@ key:                               # tried in order; the next one when the key i
   - "{student_name}-{supervision_start_date:year}"
 fields:
   - {name: id,                     generated: true}
-  - {name: weight,                 type: int}                             # optional; higher = appears earlier, refines/overrides date-based ordering
-  - {name: student_name,           required: true}                        # free text
-  - {name: role,                   required: true, vocab: student_role}   # principal-supervisor / co-supervisor
-  - {name: institution, glossary: organization}                              # free text
-  - {name: degree_type,            required: true, vocab: degree_type}    # bachelors-honours / masters / doctorate / postdoc
-  - {name: degree_status,          required: true, vocab: degree_status}  # completed / in-progress / withdrawn / all-but-degree
-  - {name: supervision_start_date, type: date, precision: month, required: true}
-  - {name: supervision_end_date,   type: date, precision: month}          # blank = ongoing
-  - {name: degree_start_date,      type: date, precision: month}
-  - {name: degree_end_date,        type: date, precision: month}          # actual completion; blank until finished
-  - {name: thesis_title}                                                   # no translation
-  - {name: present_position}                                               # free text — outcome tracking
-  - {name: present_organization}
-  - {name: comment,      type: text}                               # notes for whoever enters the data; never on a CV by default, skipped by --search
+  - {name: weight, type: int, collapsed: true,
+     help: "Optional number: higher ones appear earlier on a CV, before the order by date."}
+  - {name: student_name, required: true,
+     help: "First and last names, as they should read on a CV."}
+  - {name: role, required: true, vocab: student_role,
+     help: "Whether you supervise alone, or with someone."}
+  - {name: institution, glossary: organization,
+     help: "The university or school where the student is registered."}
+  - {name: degree_type, required: true, vocab: degree_type,
+     help: "The level of the degree."}
+  - {name: degree_status, required: true, vocab: degree_status,
+     help: "all-but-degree means everything is done except the thesis."}
+  - {name: supervision_start_date, type: date, precision: month, required: true,
+     help: "When you began supervising."}
+  - {name: supervision_end_date, type: date, precision: month,
+     help: "When you stopped. Blank while it is ongoing."}
+  - {name: degree_start_date, type: date, precision: month,
+     help: "When the degree began."}
+  - {name: degree_end_date, type: date, precision: month,
+     help: "When the degree was completed. Blank until then."}
+  - {name: thesis_title,
+     help: "In its original language."}
+  - {name: present_position,
+     help: "What the student does now."}
+  - {name: present_organization,
+     help: "Where the student works now."}
+  - {name: comment, type: text, collapsed: true,
+     help: "Notes to yourself. Never on a CV by default, and skipped by `--search`."}
 list_fields: [student_name, degree_type, role, degree_status, supervision_start_date, supervision_end_date]   # default `parco list` columns, in order (id is always first)
 dedup:
   - when: [{exact: student_name}]

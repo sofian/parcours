@@ -5,19 +5,32 @@ key:                               # tried in order; the next one when the key i
   - "{organization:2}-{title:2}-{start_date:year}"
 fields:
   - {name: id,               generated: true}
-  - {name: weight,           type: int}                             # optional; higher = appears earlier, refines/overrides date-based ordering
-  - {name: type,             required: true, vocab: position_type}   # academic / non-academic / affiliation
-  - {name: title_en}
-  - {name: title_fr}
-  - {name: organization,     required: true, glossary: organization}  # free text — CCV mostly supplies "Other Organization" here, not the refTable
-  - {name: unit, glossary: organization}                                # free text — narrowest group: a lab, department, company division
-  - {name: parent_unit, glossary: organization}                         # free text — the level above `unit`, e.g. a school or faculty
-  - {name: position_status,  vocab: position_status, skip_when: {type: affiliation}}  # e.g. full-time / part-time
-  - {name: start_date,       type: date, precision: month, required: true}
-  - {name: end_date,         type: date, precision: month}            # blank = ongoing
-  - {name: description_en}
-  - {name: description_fr}                                            # free-form, e.g. the research project a research-assistant post was for
-  - {name: comment,      type: text}                               # notes for whoever enters the data; never on a CV by default, skipped by --search
+  - {name: weight, type: int, collapsed: true,
+     help: "Optional number: higher ones appear earlier on a CV, before the order by date."}
+  - {name: type, required: true, vocab: position_type,
+     help: "affiliation: a membership without employment, e.g. in a research centre."}
+  - {name: title_en,
+     help: "The position in English, e.g. Associate Professor. One language is enough when it has no translation."}
+  - {name: title_fr,
+     help: "The position in French, e.g. Professeur agrégé. One language is enough when it has no translation."}
+  - {name: organization, required: true, glossary: organization,
+     help: "The employer or institution."}
+  - {name: unit, glossary: organization,
+     help: "The closest group: a lab, a department, a division."}
+  - {name: parent_unit, glossary: organization,
+     help: "The level above the unit, e.g. a school or a faculty."}
+  - {name: position_status, vocab: position_status, skip_when: {type: affiliation},
+     help: "Doesn't apply to an affiliation."}
+  - {name: start_date, type: date, precision: month, required: true,
+     help: "When it began."}
+  - {name: end_date, type: date, precision: month,
+     help: "When it ended. Blank while you hold it."}
+  - {name: description_en,
+     help: "In English, e.g. the project a research assistant worked on."}
+  - {name: description_fr,
+     help: "In French, e.g. the project a research assistant worked on."}
+  - {name: comment, type: text, collapsed: true,
+     help: "Notes to yourself. Never on a CV by default, and skipped by `--search`."}
 list_fields: [title, organization, type, start_date, end_date]   # default `parco list` columns, in order (id is always first)
 require_one_of:
   - [title_en, title_fr]

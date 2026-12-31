@@ -70,6 +70,16 @@ def test_sample_repo_builds_markdown(tmp_path, profile_name, heading):
     assert heading in text
 
 
+@pytest.mark.parametrize("profile_name, line", [
+    ("academic-en", "Moderated by Ada Exemple."), ("academic-fr", "Modération : Ada Exemple."),
+])
+def test_sample_cv_names_the_moderator_of_a_presentation(tmp_path, profile_name, line):
+    profile = load_profile(SAMPLE_REPO / "profiles", profile_name)
+    text = run_build(SAMPLE_REPO, profile, "markdown", tmp_path).read_text(encoding="utf-8")
+    assert text.count(line) == 1
+    assert text.count(line.split(" Ada")[0]) == 1   # nothing for the presentations without one
+
+
 @pytest.mark.parametrize("profile_name", ["academic-en", "academic-fr"])
 def test_sample_repo_renders_through_the_real_rendercv(tmp_path, monkeypatch, profile_name):
     """The one test that runs RenderCV itself: it alone can show that our

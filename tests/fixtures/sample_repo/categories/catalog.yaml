@@ -5,6 +5,9 @@ options:
   bib: reference/library.bib
   json: reference/library.json
 fields:
-  - {name: id,       generated: true}    # the citekey, typed on `add`: must resolve in the export
-  - {name: weight,   type: int}             # optional; higher = appears earlier, refines/overrides date-based ordering
-  - {name: comment,      type: text}                               # notes for whoever enters the data; never on a CV by default, skipped by --search
+  - {name: id, generated: true,
+     help: "The citation key of the text in your bibliography export, which holds its title, authors and date."}
+  - {name: weight, type: int, collapsed: true,
+     help: "Optional number: higher ones appear earlier on a CV, before the order by date."}
+  - {name: comment, type: text, collapsed: true,
+     help: "Notes to yourself. Never on a CV by default, and skipped by `--search`."}

@@ -3,23 +3,40 @@ handler: generic
 key: "{short_title|title|program:2}-{funder:2}-{start_date:year}"   # then -b, -c... when the key is taken
 fields:
   - {name: id,           generated: true}
-  - {name: weight,       type: int}                         # optional; higher = appears earlier, refines/overrides date-based ordering
-  - {name: title_en}
-  - {name: title_fr}
-  - {name: language, vocab: language, language_of: title}   # the original's, when the two titles differ; the key uses it
-  - {name: short_title}                                      # the project's usual name, if shorter; only used for the key
-  - {name: funder,       required: true, glossary: organization}  # free text
-  - {name: program,      glossary: program}                  # e.g. "Concept to Realization"
-  - {name: role,         required: true, vocab: grant_role, glossary: grant_role}  # PI / co-PI / co-applicant / collaborator
-  - {name: status,       required: true, vocab: grant_status}   # submitted / awarded / declined
-  - {name: start_date,   type: date, precision: year, required: true}  # partial = first day of the month/year
-  - {name: end_date,     type: date, precision: year}       # blank = ongoing; partial = last day of the month/year
-  - {name: amount,       type: number}
-  - {name: currency,     default: $currency.default}         # from parco.yaml, e.g. CAD
-  - {name: co_investigators, type: person_list}
-  - {name: note_en}
-  - {name: note_fr}
-  - {name: comment,      type: text}                               # notes for whoever enters the data; never on a CV by default, skipped by --search
+  - {name: weight, type: int, collapsed: true,
+     help: "Optional number: higher ones appear earlier on a CV, before the order by date."}
+  - {name: title_en,
+     help: "The project's title in English."}
+  - {name: title_fr,
+     help: "The project's title in French."}
+  - {name: language, vocab: language, language_of: title,
+     help: "The language of the original title, when there is one in each. The key uses it."}
+  - {name: short_title, collapsed: true,
+     help: "The project's usual name, if shorter than its title. Only the key uses it."}
+  - {name: funder, required: true, glossary: organization,
+     help: "Who gives the money. An acronym is best, e.g. SSHRC: its full names go in translations.csv."}
+  - {name: program, glossary: program,
+     help: "The funder's program, e.g. Insight Development."}
+  - {name: role, required: true, vocab: grant_role, glossary: grant_role,
+     help: "pi: you lead it. co-pi, co-applicant: you share it. collaborator: you take part."}
+  - {name: status, required: true, vocab: grant_status,
+     help: "Where the application stands."}
+  - {name: start_date, type: date, precision: year, required: true,
+     help: "When the money starts; a year is enough. Also the month used to convert the amount."}
+  - {name: end_date, type: date, precision: year,
+     help: "When it ends. Blank while it is ongoing."}
+  - {name: amount, type: number,
+     help: "The total, in digits only, e.g. 25000."}
+  - {name: currency, default: $currency.default,
+     help: "Three-letter code, e.g. CAD. Blank means the default currency in parco.yaml."}
+  - {name: co_investigators, type: person_list,
+     help: "The other researchers on the project, each as Last, First."}
+  - {name: note_en, collapsed: true,
+     help: "In English, anything to add on a CV."}
+  - {name: note_fr, collapsed: true,
+     help: "In French, anything to add on a CV."}
+  - {name: comment, type: text, collapsed: true,
+     help: "Notes to yourself. Never on a CV by default, and skipped by `--search`."}
 list_fields: [title, funder, role, start_date, end_date, amount, currency]   # default `parco list` columns, in order (id is always first)
 dedup:
   - when: [{exact: funder}, {overlap: [start_date, end_date]}, {fuzzy: [title_en, title_fr]}]

@@ -5,21 +5,36 @@ key:                               # tried in order; the next one when the key i
   - "{title}-{date:year}"
 fields:
   - {name: id,             generated: true}
-  - {name: weight,         type: int}                           # optional; higher = appears earlier, refines/overrides date-based ordering
-  - {name: title_en}
-  - {name: title_fr}                                             # usually only one filled — see require_one_of
-  - {name: language, vocab: language, language_of: title}   # the original's, when the two titles differ; the key uses it
-  - {name: short_title}                                          # the name the work usually goes by (e.g. in exhibitions' `artworks`), if shorter than its title
-  - {name: series}                                               # the project several works belong to; exhibitions' `artworks` may name it instead of each work
-  - {name: role,           required: true, vocab: artwork_role, default: author}  # author / collaborator
-  - {name: status,         vocab: artwork_status, glossary: artwork_status}  # in-progress / completed — blank = completed
-  - {name: date,           type: date, precision: year, required: true, required_unless: {status: in-progress}}  # production year
-  - {name: description_en, sentence: true}
-  - {name: description_fr, sentence: true}                                       # CCV's "Description / Contribution Value"
-  - {name: co_authors,     type: person_list}                    # other primary authors (not you) — "Last, First; Last, First"
-  - {name: collaborators,  type: person_list}                    # named collaborators, credited separately from primary authorship — same format
-  - {name: url}
-  - {name: comment,      type: text}                               # notes for whoever enters the data; never on a CV by default, skipped by --search
+  - {name: weight, type: int, collapsed: true,
+     help: "Optional number: higher ones appear earlier on a CV, before the order by date."}
+  - {name: title_en,
+     help: "The title in English. One language is enough when it has no translation."}
+  - {name: title_fr,
+     help: "The title in French. One language is enough when it has no translation."}
+  - {name: language, vocab: language, language_of: title,
+     help: "The language of the original title, when there is one in each. The key uses it."}
+  - {name: short_title, collapsed: true,
+     help: "The name the work usually goes by, if shorter than its title. The key uses it, and so can the works listed in an exhibition."}
+  - {name: series, suggest: true, collapsed: true,
+     help: "The project several works belong to. An exhibition can name it instead of each work."}
+  - {name: role, required: true, vocab: artwork_role, default: author,
+     help: "author, or collaborator on someone else's work."}
+  - {name: status, vocab: artwork_status, glossary: artwork_status,
+     help: "Blank means completed."}
+  - {name: date, type: date, precision: year, required: true, required_unless: {status: in-progress},
+     help: "When it was made; a year is enough. Not needed while the work is in progress."}
+  - {name: description_en, sentence: true,
+     help: "In English, a sentence or two: what the work is, or what you contributed."}
+  - {name: description_fr, sentence: true,
+     help: "In French, a sentence or two: what the work is, or what you contributed."}
+  - {name: co_authors, type: person_list,
+     help: "The other main authors, without you, each as Last, First."}
+  - {name: collaborators, type: person_list, collapsed: true,
+     help: "People credited apart from the authors, each as Last, First."}
+  - {name: url, collapsed: true,
+     help: "A web page about it."}
+  - {name: comment, type: text, collapsed: true,
+     help: "Notes to yourself. Never on a CV by default, and skipped by `--search`."}
 list_fields: [title, role, status, date]   # default `parco list` columns, in order (id is always first)
 require_one_of:
   - [title_en, title_fr]
