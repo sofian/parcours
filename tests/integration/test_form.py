@@ -376,3 +376,225 @@ def test_leaving_a_changed_form_asks(repo, quit_key):
         await press(pilot, quit_key, "right", "enter")
         assert not form.is_running
     assert drive(make_form(repo), scenario) is None
+
+
+# --- Suggestions ------------------------------------------------------------
+
+PLACES = "id,city,country\na,Lyon,France\nb,Lyon,France\nc,Lyallpur,Pakistan\nd,Montréal,Canada\n"
+
+
+def test_enter_keeps_what_was_typed(repo):
+    write_csv(repo, "talks", PLACES)
+
+    async def scenario(form, pilot):
+        await go_to(form, pilot, "city")
+        await type_text(pilot, "Ly")
+        assert form.suggestions() == ["Lyon", "Lyallpur"]
+        assert "Lyallpur" in screen_text(form)
+        await press(pilot, "enter")
+        assert (form.values()["city"], form.current) == ("Ly", "country")
+        assert form.suggestions() == []
+    drive(make_form(repo), scenario)
+
+
+def test_taking_a_suggestion(repo):
+    write_csv(repo, "talks", PLACES)
+
+    async def scenario(form, pilot):
+        await go_to(form, pilot, "city")
+        await type_text(pilot, "Ly")
+        await press(pilot, "down", "up")            # back to the text
+        assert form.current == "city" and form.suggestions()
+        await press(pilot, "down", "down", "enter")
+        assert (form.values()["city"], form.current) == ("Lyallpur", "country")
+        assert form.values()["country"] == "Pakistan"
+        await press(pilot, "up", "backspace")
+        assert form.suggestions() == ["Lyallpur"]
+        await press(pilot, "escape")
+        assert form.suggestions() == [] and form.is_running
+        await press(pilot, "down")
+        assert form.current == "country"
+    drive(make_form(repo), scenario)
+
+
+def test_a_similar_known_value_is_pointed_out(repo):
+    write_csv(repo, "talks", PLACES)
+
+    async def scenario(form, pilot):
+        await go_to(form, pilot, "city")
+        await type_text(pilot, "Montreal")
+        assert form.note("city") == ""
+        await press(pilot, "enter")
+        assert form.note("city") == "New name. Similar: Montréal"
+        await press(pilot, "ctrl+s")
+    assert drive(make_form(repo, {**FILLED, "city": ""}), scenario).values["city"] == "Montreal"
+
+
+def test_the_country_follows_the_city(repo):
+    write_csv(repo, "talks", PLACES)
+
+    async def follows(form, pilot):
+        await go_to(form, pilot, "city")
+        await type_text(pilot, "Lyon")
+        assert form.values()["country"] == "France"
+        await press(pilot, "backspace", "backspace")
+        assert form.values()["country"] == ""
+        await type_text(pilot, "allpur")
+        assert form.values()["country"] == "Pakistan"
+    drive(make_form(repo), follows)
+
+    async def by_hand(form, pilot):
+        await go_to(form, pilot, "country")
+        await type_text(pilot, "Elsewhere")
+        await go_to(form, pilot, "city")
+        await type_text(pilot, "Lyon")
+        assert form.values()["country"] == "Elsewhere"
+    drive(make_form(repo), by_hand)
+
+    async def cleared(form, pilot):
+        await go_to(form, pilot, "city")
+        await type_text(pilot, "Lyon")
+        await go_to(form, pilot, "country")
+        await press(pilot, *["backspace"] * 6)
+        await go_to(form, pilot, "city")
+        await press(pilot, "backspace", "n")
+        assert form.values()["country"] == ""
+    drive(make_form(repo), cleared)
+
+
+def test_walking_through_an_old_entry_fills_nothing(repo):
+    write_csv(repo, "talks", PLACES)
+    original = {"id": "z", **FILLED, "country": None}
+
+    async def scenario(form, pilot):
+        await go_to(form, pilot, "city")
+        await press(pilot, "enter", "enter", "up", "up", "ctrl+s")
+    assert drive(make_form(repo, original=original), scenario).values["country"] == ""
+
+
+# --- People and works -------------------------------------------------------
+
+PEOPLE = 'id,title_en,speakers\na,One,"Vert, Ada; Ligne, Zoé"\n'
+
+
+async def type_person(form, pilot, text, *keys):
+    await go_to(form, pilot, "speakers")
+    await type_text(pilot, text)
+    await press(pilot, *keys)
+
+
+@pytest.mark.parametrize("text, keys, stored", [
+    ("Rosa Sample", ["enter", "enter"], "Sample, Rosa"),
+    ("Rosa Sample", ["enter", "down", "enter"], "Rosa Sample"),
+    ("Sample, Rosa", ["enter"], "Sample, Rosa"),
+    ("Björk", ["enter"], "Björk"),
+    ("Ada Vert", ["enter"], "Vert, Ada"),            # someone already known
+    ("ver", ["down", "enter"], "Vert, Ada"),
+])
+def test_adding_a_person(repo, text, keys, stored):
+    write_csv(repo, "talks", PEOPLE)
+
+    async def scenario(form, pilot):
+        await type_person(form, pilot, text, *keys)
+        assert form.values()["speakers"] == stored
+        assert form.current == "speakers"            # stays, for the next person
+        assert stored in screen_text(form)
+        await press(pilot, "enter")
+        assert form.current == "works"
+    drive(make_form(repo), scenario)
+
+
+def test_the_two_readings_of_a_name(repo):
+    async def scenario(form, pilot):
+        await type_person(form, pilot, "Rosa Sample", "enter")
+        shown = screen_text(form)
+        assert "family name: Sample" in shown and "keep exactly as written" in shown
+        await press(pilot, "escape")
+        assert form.suggestions() == [] and form.is_running
+        assert form.control("speakers").pending == "Rosa Sample"
+        assert form.values()["speakers"] == ""
+    drive(make_form(repo), scenario)
+
+
+def test_removing_people(repo):
+    async def scenario(form, pilot):
+        await go_to(form, pilot, "speakers")
+        await press(pilot, "backspace")
+        assert form.values()["speakers"] == "A, One; B, Two"
+        await pilot.click("#field-speakers .item")
+        await pilot.pause()
+        assert form.values()["speakers"] == "B, Two"
+    drive(make_form(repo, {"speakers": "A, One; B, Two; C, Three"}), scenario)
+
+
+@pytest.mark.parametrize("leave", ["ctrl+s", "down", "tab"])
+def test_a_pending_name_is_asked_about_first(repo, leave):
+    async def scenario(form, pilot):
+        await type_person(form, pilot, "Rosa Sample", leave)
+        assert "family name: Sample" in screen_text(form)
+        await press(pilot, "enter")
+        assert form.values()["speakers"] == "Sample, Rosa"
+        if leave == "ctrl+s":
+            assert not form.is_running
+        else:
+            assert form.current == "works"
+    result = drive(make_form(repo, FILLED), scenario)
+    if leave == "ctrl+s":
+        assert result.values["speakers"] == "Sample, Rosa"
+
+
+def test_a_pending_name_is_asked_about_after_a_click_elsewhere(repo):
+    async def scenario(form, pilot):
+        await type_person(form, pilot, "Rosa Sample")
+        await pilot.click("#field-city")
+        await pilot.pause()
+        assert "family name: Sample" in screen_text(form)
+        await press(pilot, "enter")
+        assert (form.values()["speakers"], form.current) == ("Sample, Rosa", "city")
+    drive(make_form(repo), scenario, size=(80, 40))
+
+
+def test_an_unreadable_name_stops_saving(repo):
+    async def scenario(form, pilot):
+        await type_person(form, pilot, "A, B, C", "ctrl+s")
+        assert form.is_running and form.current == "speakers"
+        assert "A, B, C" in form.note("speakers")
+        assert form.control("speakers").pending == "A, B, C"
+    assert drive(make_form(repo, FILLED), scenario) is None
+
+
+def test_several_names_pasted_at_once(repo):
+    async def scenario(form, pilot):
+        await type_person(form, pilot, "A, One; B, Two", "enter")
+        assert form.values()["speakers"] == "A, One; B, Two"
+    drive(make_form(repo), scenario)
+
+
+def test_a_similar_person_is_pointed_out(repo):
+    write_csv(repo, "talks", PEOPLE)
+
+    async def scenario(form, pilot):
+        await type_person(form, pilot, "Lignes, Zoé", "enter")
+        assert form.note("speakers") == "New name. Similar: Ligne, Zoé"
+    drive(make_form(repo), scenario)
+
+
+def test_an_old_list_is_kept_as_it_was(repo):
+    original = {"id": "a", **FILLED, "speakers": "A,One ;B, Two", "works": "Void;Absences"}
+
+    async def scenario(form, pilot):
+        await press(pilot, "ctrl+s")
+    result = drive(make_form(repo, original=original), scenario)
+    assert (result.values["speakers"], result.values["works"]) == ("A,One ;B, Two", "Void;Absences")
+
+
+def test_works_are_added_as_written(repo):
+    write_csv(repo, "works", "id,title_en\na,Absences\nb,Void [remix]\n")
+
+    async def scenario(form, pilot):
+        await go_to(form, pilot, "works")
+        await type_text(pilot, "rem")
+        await press(pilot, "down", "enter")
+        await type_text(pilot, "New Work, Again")
+        await press(pilot, "ctrl+s")
+    assert drive(make_form(repo, FILLED), scenario).values["works"] == "Void [remix]; New Work, Again"

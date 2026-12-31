@@ -19,7 +19,10 @@ from ..core.draft import check_draft
 from ..core.handlers.base import CategoryHandler
 from ..core.keys import KeySettings
 from ..core.schema import CategorySchema, FieldSpec
-from .form_widgets import YES_NO, Ask, Choice, Done, Edited, FieldRow, LongText, TextField, control_value
+from ..core.suggest import KnownValues, filled_value, similar
+from .form_widgets import (
+    YES_NO, Ask, Choice, Done, Edited, FieldRow, LongText, SuggestionList, TextField, ValuesField, control_value,
+)
 
 
 @dataclass
@@ -64,6 +67,12 @@ class EntryForm(App[FormResult | None]):
     SelectCurrent, Select:focus > SelectCurrent { border: none; height: 1; padding: 0 1; background: $surface; }
     .row:even Input, .row:even LongText, .row:even SelectCurrent { background: $panel; }
     .row Input:focus, .row LongText:focus, .row Select:focus > SelectCurrent { background: $primary 30%; }
+    SuggestionList, SuggestionList:focus {
+        display: none; overlay: screen; constrain: none inflect; width: 1fr; height: auto; max-height: 10;
+        border: round $primary; padding: 0 1; background: $panel;
+    }
+    ValuesField, .items { height: auto; }
+    .item { width: auto; padding: 0 1; background: $secondary 40%; }
     Collapsible { padding: 0; margin: 1 0 0 0; border: none; background: $background; }
     Collapsible Contents { padding: 0; }
     #status { height: auto; max-height: 3; padding: 0 1; background: $panel; color: $warning; }
@@ -98,6 +107,10 @@ class EntryForm(App[FormResult | None]):
         self._start = {spec.name: self._start_value(spec, prefill) for spec in self._fields}
         self._last = dict(self._start)      # values already dealt with
         self._flagged: set[str] = set()     # fields left at least once: their problems show
+        self._filled: dict[str, str] = {}   # what `fill_from` put in a field
+        self._by_hand: set[str] = set()     # `fill_from` fields the user took over
+        self._known = KnownValues(context.data_dir, context.schemas)
+        self._similar: dict[tuple[str, str], str] = {}
 
     # --- Building the form ---------------------------------------------------
 
@@ -124,7 +137,10 @@ class EntryForm(App[FormResult | None]):
             return Choice(spec.name, YES_NO, value, spec.required)
         if spec.type == "text":
             return LongText(spec.name, value)
-        return TextField(spec.name, value, date_format_hint(spec.precision) if spec.type == "date" else "")
+        known = self._known.values(self.context.schema, spec.name)
+        if spec.type == "person_list" or spec.titles_in:
+            return ValuesField(spec.name, value, known, people=spec.type == "person_list")
+        return TextField(spec.name, value, date_format_hint(spec.precision) if spec.type == "date" else "", known)
 
     def compose(self):
         with Horizontal(id="head"):
@@ -210,10 +226,12 @@ class EntryForm(App[FormResult | None]):
             if isinstance(child, Collapsible):
                 stops.append(child.query_one(CollapsibleTitle))
                 rows = [] if child.collapsed else list(child.query(FieldRow))
-            stops += [row.control for row in rows if row.display]
+            stops += [row.control.focus_target for row in rows if row.display]
         return stops
 
     def action_move(self, step: int) -> None:
+        if not self._settled(lambda: self.action_move(step)):
+            return
         stops = self._stops()
         current = self.current
         here = next(
@@ -221,6 +239,12 @@ class EntryForm(App[FormResult | None]):
             -1 if step > 0 else 0,
         )
         self.screen.set_focus(stops[(here + step) % len(stops)])
+
+    def _settled(self, after: Callable[[], None]) -> bool:
+        """False if the field holds a name that must be asked about before
+        leaving it; `after` runs once it is."""
+        control = self.control(self.current) if self.current else None
+        return not isinstance(control, ValuesField) or not control.pending or control.settle(after)
 
     def action_page(self, step: int) -> None:
         body = self.query_one("#body")
@@ -237,7 +261,7 @@ class EntryForm(App[FormResult | None]):
     def go_to(self, name: str) -> None:
         if not self.is_shown(name):
             self.show_more()
-        self.screen.set_focus(self.control(name))
+        self.screen.set_focus(self.control(name).focus_target)
 
     # --- Following what is typed ---------------------------------------------
 
@@ -245,19 +269,69 @@ class EntryForm(App[FormResult | None]):
     def _on_edited(self, event: Edited) -> None:
         name = event.field_name
         value = control_value(self.control(name))
-        if value == self._last[name]:
-            return
-        self._last[name] = value
-        spec = self.context.schema.get_field(name)
-        if spec is not None and spec.language_of:
-            self._order_languages()
+        if value != self._last[name]:
+            self._last[name] = value
+            spec = self.context.schema.get_field(name)
+            if spec.language_of:
+                self._order_languages()
+            if spec.fill_from and value != self._filled.get(name):
+                self._by_hand.add(name)
+            self._fill_from(name)
         self._refresh()
+
+    def _fill_from(self, source: str) -> None:
+        """Fills the fields that follow `source`, unless they hold a value
+        of their own."""
+        schema = self.context.schema
+        for spec in self._fields:
+            if spec.name in self._by_hand or not spec.fill_from or source not in schema.source_fields(spec.fill_from):
+                continue
+            control = self.control(spec.name)
+            current = control_value(control)
+            if current and current != self._filled.get(spec.name):
+                continue
+            entry = {**self.values(), "id": (self._original or {}).get("id")}
+            value = filled_value(schema, self.context.rows, spec.name, entry) or ""
+            if value != current:
+                self._filled[spec.name] = value
+                control.store(value)
 
     def on_descendant_blur(self, event) -> None:
         name = self._field_of(event.widget)
-        if name and control_value(self.control(name)) != self._start[name]:
+        if name is None:
+            return
+        control, target = self.control(name), self.focused
+        if control_value(control) != self._start[name]:
             self._flagged.add(name)
+        # A click elsewhere: the keys that leave a field ask beforehand.
+        elsewhere = target is not None and self._field_of(target) != name and not self._busy()
+        if elsewhere and isinstance(control, ValuesField) and control.pending:
+            if not control.settle(lambda: self.screen.set_focus(target)) and not control.problem:
+                self.screen.set_focus(control.focus_target)
         self._refresh()
+
+    def suggestions(self) -> list[str]:
+        """The values offered right now."""
+        return next((list(box.items) for box in self.query(SuggestionList) if box.is_open), [])
+
+    def _similar_note(self, name: str) -> str:
+        """Points out known values a new one may be a misspelling of."""
+        schema, control = self.context.schema, self.control(name)
+        if not self._known.suggests(schema, name):
+            return ""
+        if isinstance(control, ValuesField):
+            values = control.items
+        elif name in self._flagged and name != self.current:
+            values = [control_value(control)]
+        else:
+            return ""
+        found = []
+        for value in values:
+            if (name, value) not in self._similar:
+                self._similar[name, value] = "; ".join(similar(value, self._known.values(schema, name)))
+            found.append(self._similar[name, value])
+        found = [text for text in found if text]
+        return f"New name. Similar: {'; '.join(found)}" if found else ""
 
     def _order_languages(self) -> None:
         """The chosen language goes first in every pair, the schema's
@@ -282,9 +356,12 @@ class EntryForm(App[FormResult | None]):
             row = self.row(spec.name)
             row.display = not spec.is_skipped(values)
             row.set_label(self.context.schema.label(spec.name) + (" *" if spec.is_required(values) else ""))
-            shown = spec.name in self._flagged
-            error = check.invalid.get(spec.name) or check.missing.get(spec.name)
-            row.set_note((error or check.warnings.get(spec.name) or "") if shown else "", error=bool(error))
+            error = getattr(row.control, "problem", "")
+            note = ""
+            if spec.name in self._flagged:
+                error = error or check.invalid.get(spec.name) or check.missing.get(spec.name) or ""
+                note = check.warnings.get(spec.name) or ""
+            row.set_note(error or note or self._similar_note(spec.name), error=bool(error))
         self._set_status(check.warnings.get("") or "")
 
     def _set_status(self, text: str, error: bool = False) -> None:
@@ -305,6 +382,11 @@ class EntryForm(App[FormResult | None]):
 
     @work(exclusive=True)
     async def _save_entry(self) -> None:
+        for control in self.query(ValuesField):
+            if control.pending:
+                self.go_to(control.field_name)
+                if not control.settle(self.action_save):
+                    return
         check = self._check()
         self._flagged.update(spec.name for spec in self._fields)
         self._refresh()
@@ -332,7 +414,8 @@ class EntryForm(App[FormResult | None]):
         self.go_to(self._in_order(names)[0])
 
     def _changed(self) -> bool:
-        return any(control_value(self.control(name)) != value for name, value in self._start.items())
+        pending = any(control.pending for control in self.query(ValuesField))
+        return pending or any(control_value(self.control(name)) != value for name, value in self._start.items())
 
     @work(exclusive=True)
     async def action_cancel(self) -> None:
