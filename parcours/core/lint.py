@@ -9,7 +9,7 @@ from .data import load_category_rows
 from .entries import key_settings
 from .handlers import load_handler
 from .handlers.base import HandlerContext
-from .keys import GIVEN, KeyConfigError, key_config_errors, key_problem, unresolved_language
+from .keys import GIVEN, KeyConfigError, key_config_errors, key_problem
 from .rates import RatesTable, convert_row, has_amount, load_rates, report_currency, row_conversion
 from .listing import UnknownListField, list_columns
 from .schema import CategorySchema, SchemaError, load_all_schemas
@@ -151,16 +151,6 @@ def _check_keys(schema: CategorySchema, rows: list[dict]) -> list[LintIssue]:
     return issues
 
 
-def _check_language(schema: CategorySchema, row: dict) -> list[LintIssue]:
-    if not unresolved_language(schema, row):
-        return []
-    spec = schema.language_field()
-    return [LintIssue(
-        schema.name, row.get("id"), spec.name,
-        f"two different titles: say which language the original '{spec.language_of}' is in", severity="warning",
-    )]
-
-
 def run_lint(data_dir: Path, category_filter: str | None = None) -> list[LintIssue]:
     issues: list[LintIssue] = []
 
@@ -197,7 +187,6 @@ def run_lint(data_dir: Path, category_filter: str | None = None) -> list[LintIss
                 issues.extend(_check_glossary_fields(schema, row, translations))
                 issues.extend(_check_title_links(schema, row, titles))
                 issues.extend(_check_lookups(schema, row, indexes))
-                issues.extend(_check_language(schema, row))
                 if has_amount(schema):
                     issues.extend(_check_exchange_rate(data_dir, schema, row, rates))
     except (VocabError, SchemaError, KeyConfigError, FileNotFoundError, KeyError) as exc:

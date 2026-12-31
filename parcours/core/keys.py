@@ -142,10 +142,16 @@ def key_templates(schema: CategorySchema, settings: KeySettings) -> list[str]:
 
 
 def row_language(schema: CategorySchema, settings: KeySettings, row: dict) -> str:
-    """The language an entry's titles were first written in."""
+    """The language an entry's titles were first written in: the one it
+    says, else that of its only title, else the repo's default."""
     spec = schema.language_field()
-    value = (row.get(spec.name) or "").strip() if spec else ""
-    return value if value in LANGUAGES else settings.language
+    if spec is None:
+        return settings.language
+    value = (row.get(spec.name) or "").strip()
+    if value in LANGUAGES:
+        return value
+    filled = [lang for lang in LANGUAGES if (row.get(f"{spec.language_of}_{lang}") or "").strip()]
+    return filled[0] if len(filled) == 1 else settings.language
 
 
 def _words(text: str) -> list[str]:
@@ -266,13 +272,3 @@ def key_problem(key: str, taken: Iterable[str]) -> str | None:
         return f"{key!r} can't be a key: no ';' or line break allowed."
     same = next((other for other in taken if other and other.casefold() == key.casefold()), None)
     return f"'{same}' is already used in this category." if same else None
-
-
-def unresolved_language(schema: CategorySchema, row: dict) -> bool:
-    """True if the row has two different titles and doesn't say which one
-    is the original."""
-    spec = schema.language_field()
-    if spec is None or (row.get(spec.name) or "").strip():
-        return False
-    titles = {(row.get(f"{spec.language_of}_{language}") or "").strip().casefold() for language in LANGUAGES}
-    return len(titles - {""}) == 2

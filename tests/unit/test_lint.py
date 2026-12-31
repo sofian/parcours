@@ -350,6 +350,5 @@ def test_malformed_keys_section_stops_lint(tmp_path):
         run_lint(_setup_shows(tmp_path, "", config="keys: {rename: maybe}"))
 
 
-def test_two_different_titles_without_a_language_is_a_warning(tmp_path):
-    [issue] = run_lint(_setup_shows(tmp_path, "a,Void,Vide,\nb,Void,Vide,fr\nc,Void,,\n"))
-    assert (issue.severity, issue.row_id, issue.field) == ("warning", "a", "language")
+def test_two_different_titles_need_no_language(tmp_path):
+    assert run_lint(_setup_shows(tmp_path, "a,Void,Vide,\nb,Void,Vide,fr\nc,Void,,\n")) == []

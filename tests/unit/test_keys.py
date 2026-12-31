@@ -3,7 +3,7 @@ import pytest
 
 from parcours.core.keys import (
     KeyConfigError, KeySettings, is_automatic, key_after_edit, key_config_errors, key_problem, key_templates,
-    load_key_settings, propose_key, render_key, renames_automatically, row_language, unresolved_language,
+    load_key_settings, propose_key, render_key, renames_automatically, row_language,
 )
 from parcours.core.schema import CategorySchema, FieldSpec
 
@@ -200,14 +200,14 @@ def test_key_problem():
     assert key_problem("Pôle IA", ["other", None]) is None
 
 
-def test_unresolved_language():
-    schema = _schema()
-    both = {"title_en": "Absences", "title_fr": "Vides"}
-    assert unresolved_language(schema, both)
-    assert not unresolved_language(schema, {**both, "language": "fr"})
-    assert not unresolved_language(schema, {"title_en": "Absences", "title_fr": "Absences "})
-    assert not unresolved_language(schema, {"title_en": "Absences", "title_fr": ""})
-    assert not unresolved_language(CategorySchema(name="plain"), both)
+def test_language_of_the_only_title():
+    schema, settings = _schema(), KeySettings(language="en")
+    assert row_language(schema, settings, {"title_en": " ", "title_fr": "Vides"}) == "fr"
+    assert row_language(schema, KeySettings(language="fr"), {"title_en": "Voids"}) == "en"
+    assert row_language(schema, settings, {"title_en": "Voids", "title_fr": "Vides"}) == "en"
+    assert row_language(schema, settings, {"title_fr": "Vides", "language": "en"}) == "en"
+    assert row_language(schema, settings, {}) == "en"
+    assert row_language(CategorySchema(name="plain"), settings, {"title_fr": "Vides"}) == "en"
 
 
 def test_starter_grants_sharing_a_key_get_a_letter():
