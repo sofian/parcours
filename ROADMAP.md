@@ -60,7 +60,7 @@ Why first: keys are how every later slice refers to an entry (links,
 organizations, assistant tools), and a migration costs less the earlier
 it happens.
 
-### 1b. Entry form (`in progress`)
+### 1b. Entry form (`done`)
 
 Replace the one-question-at-a-time wizard of `add` and `edit` with a
 full-screen form in the terminal.
