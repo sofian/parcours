@@ -17,6 +17,7 @@ import yaml
 from .citations import render_citations, resolve_style
 from .data import query_category_rows
 from .dates import InvalidDateError, parse_partial_date
+from .glossaries import Glossaries, load_glossaries
 from .handlers import load_handler
 from .handlers.base import HandlerContext
 from .handlers.publications import PublicationsHandler
@@ -26,7 +27,6 @@ from .names import parse_person_list
 from .profiles import Profile
 from .schema import SchemaError, load_all_schemas
 from .templating import resolve_template
-from .translations import load_translations, translations_csv_path
 from .views import ViewSpec, load_views
 
 _DATE_KEYS = ("date", "start_date", "end_date")
@@ -223,24 +223,6 @@ def _apply_date_style(entries: list[dict], date_style: str | None, hide_repeated
     return result
 
 
-def _resolve_glossary_fields(schema, row: dict, translations, language: str) -> dict:
-    """Replaces every `glossary:`-marked field's raw value with its
-    translated form (see SPECS.md: `build` is what actually *consumes*
-    the glossary, not just `lint`). Unmatched values fall back to the
-    literal, per `resolve_or_literal`."""
-    glossary_fields = [f for f in schema.fields if f.glossary]
-    if not glossary_fields:
-        return row
-    resolved = dict(row)
-    for field_spec in glossary_fields:
-        raw_value = row.get(field_spec.name)
-        if raw_value:
-            resolved[field_spec.name] = translations.resolve_or_literal(
-                field_spec.glossary, raw_value, language
-            )
-    return resolved
-
-
 def _format_number(value: str, language: str) -> str:
     try:
         grouped = f"{int(float(value)):,}"
@@ -305,12 +287,13 @@ def _entries_in_subsections(section: dict, view: ViewSpec, rows: list[dict], tra
     return entries
 
 
-def prepare_view_rows(schema, handler, rows: list[dict], translations, language: str) -> list[dict]:
+def prepare_view_rows(schema, handler, rows: list[dict], glossaries: Glossaries, language: str) -> list[dict]:
     """Category rows made ready for a view's templates: glossary values
     translated, `<field>_display` and `label_*` fields added, and (for a
     citekey-backed category) the matching `zotero_*` fields merged in."""
-    rows = [_resolve_glossary_fields(schema, row, translations, language) for row in rows]
+    rows = [glossaries.resolve_row(schema, row, language) for row in rows]
     rows = [_add_display_fields(schema, row, language) for row in rows]
+    translations = glossaries.translations
     labels = {
         f"label_{entry.id}": translations.lookup("label", entry.id, language)
         for entry in translations.all() if entry.category == "label"
@@ -330,7 +313,7 @@ def view_entries(view: ViewSpec, rows: list[dict], language: str) -> list[dict]:
 
 
 def _build_section_entries(
-    data_dir: Path, schema, view: ViewSpec, section: dict, language: str, translations,
+    data_dir: Path, schema, view: ViewSpec, section: dict, language: str, glossaries: Glossaries,
     citation_entries: bool = False,
 ) -> list[dict]:
     handler = load_handler(schema, HandlerContext(data_dir=data_dir))
@@ -357,7 +340,7 @@ def _build_section_entries(
             {**row, "_subsection_value": row.get(subsection_field) or defaults.get(subsection_field)}
             for row in rows
         ]
-    rows = prepare_view_rows(schema, handler, rows, translations, language)
+    rows = prepare_view_rows(schema, handler, rows, glossaries, language)
     if isinstance(handler, PublicationsHandler):
         if subsection_field:
             rows = [{**row, "_subsection_value": row.get(subsection_field)} for row in rows]
@@ -380,7 +363,7 @@ def _build_section_entries(
         return _group_entries(view, rows, language)
 
     if subsection_field:
-        entries = _entries_in_subsections(section, view, rows, translations, language)
+        entries = _entries_in_subsections(section, view, rows, glossaries.translations, language)
     else:
         entries = [_map_row_to_entry(view, row, language) for row in rows]
     return [close_open_range(schema, view, entry) for entry in entries]
@@ -407,7 +390,8 @@ def resolve_sections(data_dir: Path, profile: Profile, citation_entries: bool = 
     except SchemaError as exc:
         raise BuildError(f"Config error: {exc}") from exc
     views = load_views(data_dir / "views.yaml")
-    translations = load_translations(translations_csv_path(data_dir))
+    glossaries = load_glossaries(data_dir, schemas)
+    translations = glossaries.translations
 
     language = profile.meta["language"]
     sections = {}
@@ -419,7 +403,7 @@ def resolve_sections(data_dir: Path, profile: Profile, citation_entries: bool = 
         view = views[section["source"]]
         schema = schemas[view.source]
         entries = _build_section_entries(
-            data_dir, schema, view, section, language, translations, citation_entries
+            data_dir, schema, view, section, language, glossaries, citation_entries
         )
         if not entries:
             # A category with no rows yet gets no section at all, not an

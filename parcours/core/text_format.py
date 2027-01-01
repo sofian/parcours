@@ -9,11 +9,12 @@ from pathlib import Path
 
 from .build import add_citations, close_open_range, missing_citation_note, prepare_view_rows, view_entries
 from .dates import InvalidDateError, PartialDate, parse_partial_date
+from .glossaries import load_glossaries
 from .handlers import load_handler
 from .handlers.base import HandlerContext
 from .handlers.publications import PublicationsHandler
 from .punctuation import collapse_doubled_periods
-from .translations import load_translations, translations_csv_path
+from .schema import load_all_schemas
 from .views import ViewSpec
 
 _DATE_KEYS = ("date", "start_date", "end_date")
@@ -197,8 +198,8 @@ def entry_lines(
     category, as its formatted citation in `citation_style`. `markup`
     keeps the templates' Markdown emphasis; otherwise it's stripped."""
     handler = load_handler(schema, HandlerContext(data_dir=data_dir))
-    translations = load_translations(translations_csv_path(data_dir))
-    prepared = prepare_view_rows(schema, handler, rows, translations, language)
+    glossaries = load_glossaries(data_dir, load_all_schemas(data_dir / "categories"))
+    prepared = prepare_view_rows(schema, handler, rows, glossaries, language)
 
     if isinstance(handler, PublicationsHandler):
         cited = add_citations(data_dir, handler, prepared, citation_style, language)
