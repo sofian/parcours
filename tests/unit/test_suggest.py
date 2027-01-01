@@ -1,7 +1,7 @@
 import pytest
 
 from parcours.core.schema import load_all_schemas
-from parcours.core.suggest import KnownValues, filled_value, matching, similar
+from parcours.core.suggest import KnownValues, alike, filled_value, matching, similar
 
 TALKS = """
 name: talks
@@ -38,8 +38,11 @@ lookups:
 FUNDERS = """
 name: funders
 key: given
+provides: {glossary: organization, name: name}
 fields:
   - {name: id, generated: true}
+  - {name: name_en}
+  - {name: name_fr}
   - {name: type}
 """
 
@@ -71,11 +74,34 @@ def test_a_glossary_is_shared_by_every_category(repo):
     assert known.values(schemas["talks"], "city") == ["Lyon", "Exempleville", "Oslo"]   # Oslo: never used yet
 
 
-def test_looked_up_keys_are_known_values(repo):
+def test_provided_names_are_known_values(repo):
     _csv(repo, "grants", "id,funder\na,Fund B\n")
     _csv(repo, "funders", "id,type\nFund A,x\nFund B,x\n")
     known, schemas = _known(repo)
-    assert known.values(schemas["grants"], "funder") == ["Fund B", "Fund A", "ZZ Council"]
+    assert known.values(schemas["grants"], "funder") == ["Fund B", "Fund A"]
+
+
+def test_countries_come_from_the_shipped_table(repo):
+    (repo / "categories" / "trips.yaml").write_text(
+        "name: trips\nfields: [{name: id}, {name: country, glossary: country}]\n", encoding="utf-8")
+    _csv(repo, "trips", "id,country\na,Norway\n")
+    known, schemas = _known(repo)
+    countries = known.values(schemas["trips"], "country")
+    assert countries[0] == "Norway" and "Germany" in countries and countries.count("Norway") == 1
+
+
+@pytest.mark.parametrize("first, second, paired", [
+    ("Exemple Media Center", "Exemple Media Centre", True),
+    ("Perte Exemple", "perte exemple", True),
+    ("École Exemple", "Ecole Exemple", True),
+    ("Arts, Exemple", "Arts Exemple", True),
+    ("ISEA 2020", "ISEA 2021", False),
+    ("ISEA2020 Exemple", "ISEA 2021 Exemple", False),
+    ("TENT Gallery", "TTC Gallery", False),
+    ("Orono", "Toronto", False),
+])
+def test_alike(first, second, paired):
+    assert alike([first, "Something else entirely", second]) == ([(first, second)] if paired else [])
 
 
 def test_people_come_from_every_category(repo):

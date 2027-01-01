@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 
 from .schema import CategorySchema
 from .templating import resolve_field
+from .text import PLAIN_LETTERS
 
 GIVEN = "given"  # `key: given` — typed by hand, never generated
 LANGUAGES = ("en", "fr")
@@ -29,7 +30,6 @@ _SUBTITLE = re.compile(r"\s*:\s|\s[–—-]\s")
 _ELISION = re.compile(r"\b(?:[cdjlmnst]|qu|jusqu|lorsqu|puisqu)'(?=\w)|'s\b")
 _DATE_FILTERS = {"year": re.compile(r"\d{4}"), "month": re.compile(r"\d{4}(?:-\d{2})?")}
 _LETTER_SUFFIX = re.compile(r"-[a-z]{1,2}")
-_LETTERS = str.maketrans({"œ": "oe", "æ": "ae", "ø": "o", "ł": "l", "ß": "ss", "đ": "d", "ð": "d", "þ": "th", "ı": "i", "’": "'"})
 # "dela" is what is left of "au-delà" once "au" is gone.
 _SMALL_WORDS = frozenset(
     "a an and are as at by for from in into is its of on or than that the these this those to via with "
@@ -156,7 +156,7 @@ def row_language(schema: CategorySchema, settings: KeySettings, row: dict) -> st
 
 def _words(text: str) -> list[str]:
     """Lowercase ASCII words; a letter with no ASCII form is left out."""
-    text = unicodedata.normalize("NFKD", text.lower().translate(_LETTERS))
+    text = unicodedata.normalize("NFKD", text.lower().translate(PLAIN_LETTERS))
     text = "".join(char for char in text if not unicodedata.combining(char))
     return re.findall(r"[a-z0-9]+", text)
 
@@ -164,7 +164,7 @@ def _words(text: str) -> list[str]:
 def _first_words(text: str, count: int) -> list[str]:
     """The first `count` significant words, before any subtitle."""
     for part in (_SUBTITLE.split(text.strip())[0], text):
-        words = _words(_ELISION.sub(" ", part.lower().translate(_LETTERS)))
+        words = _words(_ELISION.sub(" ", part.lower().translate(PLAIN_LETTERS)))
         significant = [word for word in words if word not in _SMALL_WORDS]
         if words:
             return (significant or words)[:count]

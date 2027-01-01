@@ -3,7 +3,7 @@ from pathlib import Path
 import yaml
 
 from parcours.core.keys import KeySettings, key_config_errors
-from parcours.core.schema import load_category_schema
+from parcours.core.schema import Provides, load_all_schemas, load_category_schema
 from parcours.core.translations import load_translations
 from parcours.core.vocab import load_vocab
 
@@ -70,20 +70,10 @@ def test_starter_translations_has_a_section_row_for_every_starter_view():
     assert {e.id for e in entries} == _EXPECTED_CATEGORIES - {"skills", "organizations"} | {"showcases", "performances"}
 
 
-def test_starter_translations_has_195_pre_populated_country_rows_plus_official_aliases():
+def test_starter_translations_hold_no_country():
+    """They come with the tool, and are never copied into a data repo."""
     table = load_translations(_STARTER_DIR / "translations.csv")
-    entries = [e for e in table.all() if e.category == "country"]
-    assert len(entries) == 209
-    assert table.lookup("country", "France", "fr") == "France"
-    assert table.lookup("country", "Canada", "fr") == "Canada"
-    # Official ISO long-form names some data sources (e.g. CCV) use in place
-    # of the common short form we key most rows on.
-    assert table.lookup("country", "United States of America", "en") == "United States"
-    assert table.lookup("country", "South Africa, Republic of", "en") == "South Africa"
-    # Common acronyms people actually type.
-    assert table.lookup("country", "USA", "fr") == "États-Unis"
-    assert table.lookup("country", "UK", "en") == "United Kingdom"
-    assert table.lookup("country", "UAE", "en") == "United Arab Emirates"
+    assert [e.id for e in table.all() if e.category == "country"] == []
 
 
 def test_starter_translations_has_no_missing_translations():
@@ -284,11 +274,11 @@ def test_every_starter_category_declares_valid_list_fields():
 
 def test_organizations_are_keyed_and_typed():
     schema = load_category_schema(_CATEGORIES_DIR / "organizations.yaml")
-    assert schema.field_names() == ["id", "weight", "type", "city", "country", "url", "comment"]
+    assert schema.field_names() == ["id", "weight", "name_en", "name_fr", "type", "city", "country", "url", "comment"]
     assert schema.key == "given"
     assert schema.get_field("type").vocab == "organization_type"
     assert schema.get_field("city").glossary == "city" and schema.get_field("country").glossary == "country"
-    assert schema.list_fields == ["type", "city", "country"]
+    assert schema.list_fields == ["name", "type", "city", "country"]
     vocab = load_vocab(_STARTER_DIR / "vocab.yaml")
     assert vocab["organization_type"] == [
         "university", "research-council", "arts-council", "government",
@@ -384,3 +374,16 @@ def test_presentations_name_their_moderators():
     names = schema.field_names()
     assert names.index("moderators") + 1 == names.index("co_presenters")
     assert schema.get_field("moderators").type == "person_list" and not schema.get_field("moderators").required
+
+
+def test_organizations_provide_their_own_names():
+    schema = load_category_schema(_CATEGORIES_DIR / "organizations.yaml")
+    assert schema.provides == Provides(glossary="organization", name="name")
+    assert schema.field_names()[:4] == ["id", "weight", "name_en", "name_fr"]
+
+
+def test_no_help_sends_names_to_translations():
+    """Organizations and places have their own tables."""
+    for name, schema in load_all_schemas(_STARTER_DIR / "categories").items():
+        for spec in schema.fields:
+            assert "translations.csv" not in (spec.help or ""), f"{name}.{spec.name}"

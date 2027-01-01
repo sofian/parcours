@@ -14,3 +14,6 @@ and CI lint it and build its two profiles.
 - Its `categories/`, `vocab.yaml` and `views.yaml` must stay identical to
   `parcours/starter_config/`: when a starter file changes, copy it here,
   and give any new category at least two rows.
+
+`sample_repo_cv/` holds the text of its two CVs, which a test compares
+with what the code builds.

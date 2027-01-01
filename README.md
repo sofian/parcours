@@ -81,9 +81,16 @@ parco lint grants                   # scope to one category
 parco build --profile academic-en --format pdf
 parco build --profile academic-en --format markdown   # one text file for an AI agent
 
-# Manage translations.csv (section titles, content glossaries like place names)
-parco translation add location montreal --en "Montreal, Canada" --fr "Montréal, Canada"
+# Manage translations.csv (section titles, roles, programs)
+parco translation add role Juror --en "Juror" --fr "Membre du jury"
 parco translation list
+
+# Find problems, then fix them one question at a time (names written in several ways, missing translations, ...)
+parco lint
+parco lint --fix
+
+# Rename an organization, in the entries that use it too
+parco rename organizations SSHRC SSHRC-CRSH
 
 # Ad-hoc SQL, counts, and formatted citations
 parco query "SELECT status, count(*) FROM grants GROUP BY status"
@@ -101,7 +108,7 @@ parco list exhibitions --format text      # one readable line per entry, through
 
 `add`/`edit`/`delete`/`list` never hardcode a category list — `categories/*.yaml` in your data repo defines what exists. `parco schema` shows what's there, every command lists the available categories if you omit one, and a mistyped category or field name gets a "Did you mean …?" suggestion with the valid choices. `add`/`edit` also accept `--field value` flags that fill the form in advance (e.g. `parco add grants --funder FRQSC`). `stats`' `--by year` special-case only applies to categories with a real local date field — the shipped `publications` schema keeps its dates in Zotero rather than a local column, so use a category like `grants` for that example.
 
-`add` and `edit` open a full-screen form. Move with the arrows or <kbd>Tab</kbd>, press <kbd>F2</kbd> for help on a field, <kbd>Ctrl</kbd>+<kbd>S</kbd> to save and <kbd>Esc</kbd> to leave. It suggests the places, people and events you already entered, warns about likely duplicates, and lets you save an entry you will complete later (`parco lint` keeps track of it). With `--plain`, or when it isn't run in a terminal, `parco` asks one question at a time.
+`add` and `edit` open a full-screen form. Move with the arrows or <kbd>Tab</kbd>, press <kbd>F2</kbd> for help on a field, <kbd>F3</kbd> to give the names of a new organization or the translation of a new word, <kbd>Ctrl</kbd>+<kbd>S</kbd> to save and <kbd>Esc</kbd> to leave. It suggests the places, people and events you already entered, warns about likely duplicates, and lets you save an entry you will complete later (`parco lint` keeps track of it). With `--plain`, or when it isn't run in a terminal, `parco` asks one question at a time.
 
 Every entry has a readable key, such as `village-numerique-2024`, built from its title and year. The form proposes it, and you can type your own instead. When you correct a title or a date, it offers the matching key, except for one you chose yourself. Each category's `key:` line sets the recipe (see "Keys" in [`SPECS.md`](SPECS.md)).
 
@@ -148,7 +155,7 @@ Your data lives in a **separate, private repository** (grant amounts and student
 | `categories/*.yaml` | One schema per category — all 20: publications, grants, artworks, students, teaching, service, outreach, presentations, press, review, catalog, education, positions, recognitions, exhibitions, curatorship, events, residencies, software, skills |
 | `entries/*.csv` (one per category) | The actual entries, one row per record |
 | `vocab.yaml` | Controlled vocabularies (publication type, grant role, …), enforced on write and by `parco lint` |
-| `entries/translations.csv` | Translations (`id, category, en, fr`) for section titles and content glossaries (e.g. place names) |
+| `entries/translations.csv` | Translations (`id, category, en, fr`) for section titles, labels, and words such as roles and programs. Names of organizations are in `organizations.csv`; those of countries and many cities come with the tool |
 | `identity.yaml` | Your name and one or more identity variants (e.g. "academic") — email, phone, headline per variant |
 | `views.yaml` | Named views that profiles draw from: table, field mapping, and RenderCV entry type |
 | `profiles/*.yaml` | One file per CV variant/language: metadata, theme, and an ordered list of sections — a base profile can hold everything a language doesn't need to repeat, via `extends` |
@@ -205,3 +212,5 @@ See [`ROADMAP.md`](ROADMAP.md) for what comes next, in order, cut into slices. [
 ## License
 
 GNU General Public License v3.0 — see [`LICENSE`](LICENSE).
+
+The French and English city names in [`parcours/data/cities.csv`](parcours/data/cities.csv) come from [GeoNames](https://www.geonames.org), under the [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) license, with corrections. Which cities are listed depends on the [Research Organization Registry](https://ror.org) (CC0). `tools/build_cities.py` rebuilds the table.

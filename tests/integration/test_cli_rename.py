@@ -103,6 +103,17 @@ def test_renaming_a_looked_up_entry_warns_about_what_still_refers_to_it(tmp_path
     assert "2 grants entries still refer to 'FRQSC'" in result.stdout
 
 
+def test_renaming_a_looked_up_entry_to_another_case_breaks_nothing(tmp_path, monkeypatch):
+    repo = lookup_repo(tmp_path, grants_rows="g1,FRQSC\n")
+    git(repo, "init")
+    git(repo, "config", "user.email", "ada@example.com")
+    git(repo, "config", "user.name", "Ada Exemple")
+    monkeypatch.chdir(repo)
+    result = _rename("organizations", "FRQSC", "Frqsc")
+    assert result.exit_code == 0, result.stdout
+    assert "still refer" not in result.stdout
+
+
 def test_rename_says_when_the_file_is_open_elsewhere(tmp_path, monkeypatch):
     repo = key_repo(tmp_path, monkeypatch, shows=_SHOWS)
     (repo / "entries" / ".~lock.shows.csv#").write_text("", encoding="utf-8")

@@ -8,11 +8,15 @@ from datetime import date
 
 import typer
 
+from ..core.additions import Addition, addition_problem, asked_fields, first_values, new_name
 from ..core.describe import UNSEARCHED_FIELDS
 from ..core.dates import InvalidDateError, date_format_hint, date_input_problem, parse_partial_date
+from ..core.glossaries import Glossaries
 from ..core.keys import GIVEN, KeySettings, key_after_edit, key_problem, propose_key
 from ..core.listing import known_list_names, list_cells, list_columns
 from ..core.schema import CategorySchema, FieldSpec
+from ..core.suggest import KnownValues
+from ..core.text import fold
 from .table import render_table, terminal_width
 
 
@@ -98,7 +102,7 @@ def _ask_field(field: FieldSpec, vocab: dict, current: str | None, required: boo
 
 def ask_field_by_name(schema: CategorySchema, vocab: dict, field_name: str, current: str | None) -> str:
     """Prompts for a single named field, reusing the same vocab/date/plain
-    logic as the full wizard. Used by `parco lint --fix-interactive` to
+    logic as the full wizard. Used by `parco lint --fix` to
     correct just the field(s) lint flagged, without walking the whole row."""
     field = schema.get_field(field_name)
     return _ask_field(field, vocab, current)
@@ -109,7 +113,7 @@ def ask_group_fields(
 ) -> dict[str, str]:
     """Prompts for every field in a `require_one_of` group, re-looping
     until at least one is filled in. Shared by the full wizard
-    (`collect_field_values`) and `parco lint --fix-interactive`, which
+    (`collect_field_values`) and `parco lint --fix`, which
     targets just this group when a require_one_of issue is flagged."""
     prefill = prefill or {}
     values: dict[str, str] = {}
@@ -168,6 +172,44 @@ def collect_field_values(
         )
 
     return values
+
+
+def ask_additions(
+    schema: CategorySchema, schemas: dict[str, CategorySchema], vocab: dict, glossaries: Glossaries,
+    known: KnownValues, values: dict[str, str], original: dict | None = None,
+) -> list[Addition]:
+    """Asks about the new organizations and words of an entry, each one
+    skippable. Names other entries use, and what an edit left as it was,
+    aren't asked about."""
+    additions: dict[tuple[str, str], Addition] = {}
+    for spec in schema.fields:
+        value = values.get(spec.name) or ""
+        new = new_name(glossaries, schema, spec.name, value)
+        if new is None or (original is not None and value == (original.get(spec.name) or "")):
+            continue
+        identity = (new.glossary.casefold(), new.value.casefold())
+        if identity in additions:
+            continue
+        if new.category is None:
+            question = f"'{new.value}' has no translation. Add it?"
+        elif new.value.casefold() in {name.casefold() for name in known.values(schema, spec.name)}:
+            continue
+        else:
+            question = f"'{new.value}' is a new {new.glossary}. Add its names?"
+        if not typer.confirm(question, default=False):
+            continue
+        first = first_values(new, schemas)
+        while True:
+            answers = {
+                field.name: _ask_field(field, vocab, first[field.name], required=False)
+                for _, field in asked_fields(new, schemas)
+            }
+            problem = addition_problem(new, answers)
+            if problem is None:
+                break
+            typer.echo(f"{problem}.")
+        additions[identity] = Addition(new, answers)
+    return list(additions.values())
 
 
 def _ask_key(taken: list[str], default: str | None) -> str:
@@ -277,11 +319,11 @@ def row_label(schema: CategorySchema, row: dict, language: str = "en") -> str:
 
 
 def search_rows(rows: list[dict], search_text: str) -> list[dict]:
-    needle = search_text.lower()
+    needle = fold(search_text)
     return [
         row for row in rows
         if any(
-            needle in str(value).lower()
+            needle in fold(str(value))
             for name, value in row.items() if value and name not in UNSEARCHED_FIELDS
         )
     ]

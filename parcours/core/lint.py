@@ -7,13 +7,14 @@ from pathlib import Path
 from .lookups import lookup_config_errors, lookup_index
 from .data import load_category_rows
 from .entries import key_settings
+from .glossaries import Glossaries, load_glossaries
 from .handlers import load_handler
 from .handlers.base import HandlerContext
 from .keys import GIVEN, KeyConfigError, key_config_errors, key_problem
 from .rates import RatesTable, convert_row, has_amount, load_rates, report_currency, row_conversion
 from .listing import UnknownListField, list_columns
 from .schema import CategorySchema, SchemaError, load_all_schemas
-from .translations import TranslationsTable, load_translations, translations_csv_path
+from .spellings import Use, find_variants, spelling_uses
 from .validation import LintIssue, validate_common
 from .vocab import VocabError, load_vocab
 
@@ -24,25 +25,55 @@ class ConfigError(Exception):
     handler, etc.) rather than a real lint issue with the data itself."""
 
 
-def _check_glossary_fields(
-    schema: CategorySchema, row: dict, translations: TranslationsTable
-) -> list[LintIssue]:
-    """A `glossary: <category>` field (e.g. `city`) is a soft,
-    non-blocking check: SPECS.md is explicit that an unmatched value
-    never blocks entry — the glossary is an enhancement, not a
-    requirement — so this always reports at "warning" severity, which
-    never affects `parco lint`'s exit code."""
+def _check_glossary_fields(schema: CategorySchema, row: dict, glossaries: Glossaries) -> list[LintIssue]:
+    """A `glossary:` field never blocks: a word with no translation and a
+    country out of the list are warnings, and an unknown name is fine."""
     issues = []
     for field in schema.fields:
-        if not field.glossary:
+        value = row.get(field.name) if field.glossary else None
+        if not value or glossaries.is_known(field.glossary, value):
             continue
-        value = row.get(field.name)
-        if value and not translations.exists(field.glossary, value):
-            issues.append(LintIssue(
-                schema.name, row.get("id"), field.name,
-                f"'{value}' has no '{field.glossary}' glossary entry in translations.csv",
-                severity="warning",
-            ))
+        if glossaries.is_closed(field.glossary):
+            message, kind = (
+                f"'{value}' is not a known {field.glossary}: check its spelling, or add it to translations.csv", "invalid")
+        elif glossaries.holds_names(field.glossary):
+            continue
+        else:
+            message, kind = f"'{value}' has no '{field.glossary}' translation in translations.csv", "untranslated"
+        issues.append(LintIssue(schema.name, row.get("id"), field.name, message, severity="warning", kind=kind))
+    return issues
+
+
+def _check_leftover_names(glossaries: Glossaries) -> list[LintIssue]:
+    """Rows of `translations.csv` nothing reads, since a category provides
+    their glossary."""
+    return [
+        LintIssue(
+            "translations", entry.id, entry.category,
+            f"belongs in {provider}.csv, which holds the '{entry.category}' names", severity="warning",
+        )
+        for entry in glossaries.translations.all() if (provider := glossaries.provider(entry.category))
+    ]
+
+
+def _check_spellings(
+    uses: dict[str, dict[str, Use]], glossaries: Glossaries, category_filter: str | None,
+) -> list[LintIssue]:
+    """One thing written in two ways, or two names that may be: reported
+    once per spelling, on the first entry with the one more likely wrong."""
+    issues = []
+    for variants in find_variants(uses, glossaries):
+        names, (right, *others) = uses[variants.glossary], variants.spellings
+        for wrong in others:
+            first = names[wrong].first
+            category = category_filter or next(iter(first), None)
+            if category not in first:
+                continue
+            count = names[right].count
+            message = (
+                f"'{wrong}' is also written '{right}': `parco lint --fix` makes them one" if variants.certain
+                else f"'{wrong}' looks like '{right}', used {'once' if count == 1 else f'{count} times'}")
+            issues.append(LintIssue(category, *first[category], message, severity="warning", kind="spelling"))
     return issues
 
 
@@ -85,7 +116,7 @@ def _check_lookups(schema: CategorySchema, row: dict, indexes: dict[str, dict[st
     issues = []
     for lookup in schema.lookups:
         key = (row.get(lookup.match) or "").strip()
-        if lookup.name in indexes and key and key not in indexes[lookup.name]:
+        if lookup.name in indexes and key and key.casefold() not in indexes[lookup.name]:
             issues.append(LintIssue(
                 schema.name, row.get("id"), lookup.match,
                 f"no {lookup.table} row with key '{key}' (for {lookup.name})",
@@ -150,13 +181,17 @@ def run_lint(data_dir: Path, category_filter: str | None = None) -> list[LintIss
     try:
         schemas = load_all_schemas(data_dir / "categories")
         vocab = load_vocab(data_dir / "vocab.yaml")
-        translations = load_translations(translations_csv_path(data_dir))
+        glossaries = load_glossaries(data_dir, schemas)
 
-        for entry in translations.missing_translations():
+        for entry in glossaries.translations.missing_translations():
+            if glossaries.provider(entry.category):
+                continue  # reported as a leftover
             issues.append(LintIssue(
                 "translations", entry.id, entry.category,
                 f"translations.csv id '{entry.id}' (category '{entry.category}') is missing a translation",
             ))
+
+        issues.extend(_check_leftover_names(glossaries))
 
         keys = key_settings(data_dir)
         rates = load_rates(data_dir)
@@ -177,11 +212,12 @@ def run_lint(data_dir: Path, category_filter: str | None = None) -> list[LintIss
             for row in rows:
                 issues.extend(validate_common(schema, row, vocab))
                 issues.extend(handler.validate(row))
-                issues.extend(_check_glossary_fields(schema, row, translations))
+                issues.extend(_check_glossary_fields(schema, row, glossaries))
                 issues.extend(_check_title_links(schema, row, titles))
                 issues.extend(_check_lookups(schema, row, indexes))
                 if has_amount(schema):
                     issues.extend(_check_exchange_rate(data_dir, schema, row, rates))
+        issues.extend(_check_spellings(spelling_uses(data_dir, schemas, glossaries), glossaries, category_filter))
     except (VocabError, SchemaError, KeyConfigError, FileNotFoundError, KeyError) as exc:
         raise ConfigError(f"Config error: {exc}") from exc
 

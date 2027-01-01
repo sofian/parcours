@@ -81,6 +81,15 @@ class Lookup:
     field: str
 
 
+@dataclass
+class Provides:
+    """`provides: {glossary: organization, name: name}` — this category's
+    rows are the values of a glossary: each `id`, and its names in
+    `name_en` / `name_fr` (see SPECS.md, "Names and words")."""
+    glossary: str
+    name: str
+
+
 class SchemaError(ValueError):
     """A category schema that can't be used as written (e.g. a plain field
     colliding with a bilingual pair of the same base name)."""
@@ -98,6 +107,7 @@ class CategorySchema:
     lookups: list[Lookup] = field(default_factory=list)
     key: str | list[str] | None = None   # template(s) for `id`, or "given"; None = random ids (see core/keys.py)
     key_rename: str | None = None        # auto / manual, overriding parco.yaml's `keys.rename`
+    provides: Provides | None = None
 
     def field_names(self) -> list[str]:
         return [f.name for f in self.fields]
@@ -217,7 +227,20 @@ def load_category_schema(path: Path) -> CategorySchema:
         lookups=lookups,
         key=raw.get("key"),
         key_rename=raw.get("key_rename"),
+        provides=_load_provides(raw["name"], raw["provides"], names) if raw.get("provides") else None,
     )
+
+
+def _load_provides(schema_name: str, entry: dict, field_names: set[str]) -> Provides:
+    entry = entry if isinstance(entry, dict) else {}
+    missing = [k for k in ("glossary", "name") if not entry.get(k)]
+    if missing:
+        raise SchemaError(f"{schema_name}: provides needs {', '.join(missing)}")
+    provides = Provides(entry["glossary"], entry["name"])
+    unknown = [n for n in (f"{provides.name}_en", f"{provides.name}_fr") if n not in field_names]
+    if unknown:
+        raise SchemaError(f"{schema_name}: provides names unknown field(s) {', '.join(unknown)}")
+    return provides
 
 
 def _load_lookup(schema_name: str, entry: dict, field_names: set[str]) -> Lookup:
@@ -238,4 +261,10 @@ def load_all_schemas(categories_dir: Path) -> dict[str, CategorySchema]:
     for path in sorted(categories_dir.glob("*.yaml")):
         schema = load_category_schema(path)
         schemas[schema.name] = schema
+    providers: dict[str, str] = {}
+    for schema in schemas.values():
+        if schema.provides:
+            other = providers.setdefault(schema.provides.glossary.casefold(), schema.name)
+            if other != schema.name:
+                raise SchemaError(f"{other} and {schema.name} both provide the '{schema.provides.glossary}' glossary")
     return schemas

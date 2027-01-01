@@ -627,6 +627,39 @@ fields:
     assert data["cv"]["sections"]["exhibitions"][0]["location"] == "Reykjavik Iceland"
 
 
+def test_build_reads_names_from_organizations_and_the_shipped_tables(tmp_path, monkeypatch):
+    from parcours.core.views import ViewSpec
+
+    repo = _setup_data_repo(tmp_path)
+    (repo / "categories" / "exhibitions.yaml").write_text("""
+name: exhibitions
+fields:
+  - {name: id, generated: true}
+  - {name: venue, glossary: organization}
+  - {name: city, glossary: city}
+  - {name: country, glossary: country}
+""", encoding="utf-8")
+    (repo / "categories" / "labs.yaml").write_text("""
+name: labs
+key: given
+provides: {glossary: organization, name: name}
+fields: [{name: id, generated: true}, {name: name_en}, {name: name_fr}]
+""", encoding="utf-8")
+    (repo / "entries" / "labs.csv").write_text("id,name_en,name_fr\nEXL,Example Lab,Labo Exemple\n", encoding="utf-8")
+    (repo / "entries" / "exhibitions.csv").write_text(
+        "id,venue,city,country\ne1,exl,London,United Kingdom\n", encoding="utf-8")
+    (repo / "entries" / "translations.csv").write_text("id,category,en,fr\n", encoding="utf-8")
+    view = ViewSpec(name="exhibitions", source="exhibitions", entry_type="NormalEntry",
+                    fields={"name": "{venue}", "location": "{city}, {country}"})
+    monkeypatch.setattr("parcours.core.build.load_views", lambda path: {"exhibitions": view})
+    profile = Profile(meta={"language": "fr", "identity_variant": "academic", "theme": "sb2nov"},
+                      sections=[{"id": "exhibitions", "source": "exhibitions"}])
+
+    [(_, [entry])] = resolve_sections(repo, profile)
+
+    assert entry == {"name": "Labo Exemple", "location": "Londres, Royaume-Uni"}
+
+
 # --- Locale block -------------------------------------------------------
 
 

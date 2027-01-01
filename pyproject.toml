@@ -28,4 +28,4 @@ build-backend = "setuptools.build_meta"
 include = ["parcours*"]
 
 [tool.setuptools.package-data]
-parcours = ["starter_config/**/*.yaml", "starter_config/**/*.csv", "starter_config/csl_styles/**/*.csl"]
+parcours = ["data/*.csv", "starter_config/**/*.yaml", "starter_config/**/*.csv", "starter_config/csl_styles/**/*.csl"]

@@ -28,6 +28,7 @@ from ..core.data import (
     query_category_rows,
     run_select_query,
 )
+from ..core.additions import Addition
 from ..core.describe import category_summaries, close_matches, describe_category
 from ..core.entries import (
     AmbiguousKey,
@@ -35,9 +36,11 @@ from ..core.entries import (
     EntryNotFound,
     FileOpenElsewhere,
     InvalidKey,
+    NameRefused,
     add_entry,
     check_exists_once,
     delete_entry,
+    dirty_files,
     edit_entry,
     fill_missing_ids,
     is_file_dirty,
@@ -45,6 +48,7 @@ from ..core.entries import (
     outdated_keys,
     rename_entries,
 )
+from ..core.glossaries import load_glossaries
 from ..core.handlers import load_handler
 from ..core.handlers.base import CategoryHandler, HandlerContext
 from ..core.handlers.publications import PublicationsHandler
@@ -60,7 +64,7 @@ from ..core.init import (
     scaffold_repo,
 )
 from ..core.dates import InvalidDateError, inferred_end, inferred_start, parse_partial_date
-from ..core.keys import GIVEN, KeyConfigError, KeySettings, key_after_edit, key_config_errors
+from ..core.keys import GIVEN, KeyConfigError, KeySettings, key_after_edit, key_config_errors, key_problem
 from ..core.lint import ConfigError, run_lint
 from ..core.lookups import references
 from ..core.listing import ALL_FIELDS, UnknownListField, list_cells, list_columns
@@ -76,15 +80,18 @@ from ..core.rates import (
 )
 from ..core.repo import DataRepoNotFound, find_data_repo, load_repo_config
 from ..core.schema import CategorySchema, SchemaError, load_all_schemas
+from ..core.spellings import Unified, Use, find_variants, spelling_uses, unify, with_one_spelling
 from ..core.stats import (
     STATISTICS, Measure, UnknownStatistic, UnknownStatsField, active_year_counts, aggregate_counts, group_key,
     has_end_date, number, overlaps_window, resolve_statistics, row_interval, row_year, summarize,
     values_by_group, year_span, yearly_totals,
 )
+from ..core.suggest import KnownValues
 from ..core.sync import (
     SYNC_FILENAME, Remote, SyncConfigError, SyncError, add_remote, add_remote_to_config, current_branch,
     git_remote_url, load_remotes, push, select_remotes, set_remote_url,
 )
+from ..core.text import fold
 from ..core.text_format import default_view_for, entry_lines
 from ..core.translations import (
     TranslationExists,
@@ -114,6 +121,7 @@ from .discovery import (
     SUPPORTED_SHELLS,
 )
 from .wizard import (
+    ask_additions,
     ask_field_by_name,
     ask_group_fields,
     ask_key_after_edit,
@@ -146,10 +154,7 @@ def _find_repo_or_exit() -> Path:
 def lint(
     category: str = typer.Argument(None, help="Only lint this category", autocompletion=complete_category),
     fix: bool = typer.Option(
-        False, "--fix", help="Apply the fixes that need no judgment (generate missing ids) before linting"
-    ),
-    fix_interactive: bool = typer.Option(
-        False, "--fix-interactive", help="Walk flagged rows one by one and fix them interactively"
+        False, "--fix", help="Generate missing ids, then, on a terminal, ask how to fix each problem"
     ),
 ):
     """Check category data against its schema, vocab, and translations."""
@@ -164,8 +169,12 @@ def lint(
         typer.echo(str(exc))
         raise typer.Exit(code=2)
 
-    if fix_interactive:
-        _run_lint_fix_interactive(data_dir, issues)
+    if fix and _can_ask():
+        if any(issue.kind == "spelling" for issue in issues):
+            if not _fix_spellings(data_dir, category):
+                return
+            issues = run_lint(data_dir, category_filter=category)
+        _fix_issues(data_dir, [issue for issue in issues if issue.kind != "spelling"])
         return
 
     if not issues:
@@ -207,15 +216,84 @@ def _ask_fix_choice(default: str = "f") -> str:
     return typer.prompt(prompt, default=default).strip().lower()[:1]
 
 
-def _run_lint_fix_interactive(data_dir: Path, issues: list) -> None:
+def _fix_spellings(data_dir: Path, category: str | None) -> bool:
+    """Asks about each name written in several ways, and uses the chosen
+    spelling in every entry. False when the user stops there."""
+    schemas = _load_schemas_or_exit(data_dir)
+    asked: set[tuple[str, frozenset]] = set()
+    while True:
+        # Read again after each answer, which may settle another one too.
+        glossaries = load_glossaries(data_dir, schemas, required=False)
+        uses = spelling_uses(data_dir, schemas, glossaries)
+        variants = next((
+            v for v in find_variants(uses, glossaries)
+            if (v.glossary, frozenset(v.spellings)) not in asked
+            and (category is None or any(category in uses[v.glossary][name].first for name in v.spellings))
+        ), None)
+        if variants is None:
+            return True
+        asked.add((variants.glossary, frozenset(variants.spellings)))
+        typer.echo(f"\n{variants.glossary}{'' if variants.certain else ' (maybe two different ones)'}:")
+        for number, name in enumerate(variants.spellings, start=1):
+            typer.echo(f"  {number}. {name} ({_describe_use(uses[variants.glossary][name])})")
+        choice = _ask_spelling(len(variants.spellings))
+        if choice is None:
+            return False
+        if choice:
+            kept = variants.spellings[choice - 1]
+            done = _unify_or_exit(data_dir, schemas, variants.glossary, [name for name in variants.spellings if name != kept], kept)
+            count = "1 entry" if done.entries == 1 else f"{done.entries} entries"
+            typer.echo(f"Now '{kept}' everywhere ({count} changed){_not_committed(done.dirty)}.")
+
+
+def _describe_use(use: Use) -> str:
+    count = "1 entry" if use.count == 1 else f"{use.count} entries"
+    return f"{count}, has its own row" if use.listed else count
+
+
+def _ask_spelling(count: int) -> int | None:
+    """The number to keep, 0 to leave them as they are, None to stop."""
+    while True:
+        answer = typer.prompt("Keep which one, by number ([Enter] to leave as is, q to quit)", default="", show_default=False).strip()
+        if answer.lower() == "q":
+            return None
+        if not answer:
+            return 0
+        if answer.isdecimal() and 1 <= int(answer) <= count:
+            return int(answer)
+        typer.echo(f"Type a number from 1 to {count}.")
+
+
+def _unify_or_exit(
+    data_dir: Path, schemas: dict[str, CategorySchema], glossary: str, old: list[str], new: str, message: str | None = None,
+) -> Unified:
+    try:
+        return unify(data_dir, schemas, load_glossaries(data_dir, schemas, required=False), glossary, old, new, message)
+    except (InvalidKey, FileOpenElsewhere) as exc:
+        typer.echo(str(exc))
+        raise typer.Exit(code=1)
+    except CommitFailed as exc:
+        typer.echo(f"Names written, but the commit failed: {exc}")
+        raise typer.Exit(code=1)
+
+
+def _not_committed(dirty: list[str]) -> str:
+    """What to add to a message when files had changes of their own."""
+    if not dirty:
+        return ""
+    have = "has" if len(dirty) == 1 else "have"
+    return f" (not committed — {' and '.join(dirty)} {have} other pending changes; run 'parco commit' when ready)"
+
+
+def _fix_issues(data_dir: Path, issues: list) -> None:
     """Walks lint issues one row at a time, prompting only for the
     field(s) actually flagged rather than the whole schema (see SPECS.md-
     adjacent design discussion: bulk-fixing 40+ rows through the full
     add/edit wizard would mean re-confirming every untouched field too).
-    Glossary warnings get an inline `parco translation add`-equivalent
-    instead of a row edit, since the value itself isn't wrong — it just
-    has no translation yet. Repo-wide `translations.csv`-completeness
-    issues have no row to edit, so they're listed at the end instead."""
+    A word with no translation gets an inline `parco translation
+    add`-equivalent instead of a row edit, since the value itself isn't
+    wrong. Issues of `translations.csv` itself have no row to edit, so
+    they're listed at the end instead."""
     repo_wide = [i for i in issues if i.category == "translations"]
     row_issues = [i for i in issues if i.category != "translations"]
 
@@ -281,7 +359,7 @@ def _run_lint_fix_interactive(data_dir: Path, issues: list) -> None:
             for issue in groups[(category, row_id)]:
                 field_spec = schema.get_field(issue.field) if issue.field else None
 
-                if issue.severity == "warning" and field_spec is not None and field_spec.glossary:
+                if issue.kind == "untranslated":
                     translations_path = translations_csv_path(data_dir)
                     translations = load_translations(translations_path) if translations_path.is_file() else None
                     value = row.get(issue.field, "")
@@ -367,7 +445,7 @@ def _run_lint_fix_interactive(data_dir: Path, issues: list) -> None:
         )
 
     if repo_wide:
-        typer.echo(f"\n{len(repo_wide)} translation-completeness issue(s) need `parco translation edit ...`:")
+        typer.echo(f"\n{len(repo_wide)} issue(s) in translations.csv need `parco translation edit` or `parco translation delete`:")
         for issue in repo_wide:
             typer.echo(f"  {issue.category}[{issue.row_id}].{issue.field}: {issue.message}")
 
@@ -648,6 +726,13 @@ unless --no-spread."""
         handler = load_handler(schema, HandlerContext(data_dir=data_dir))  # re-reads any rates just fetched
     if handler is not None and (derived_filters or by in derived_fields or value_field in derived_fields):
         rows = _add_derived_values(handler, rows, derived_filters)
+
+    if by and by != "year":
+        spec = schema.get_field(by)
+        listed = []
+        if spec is not None and spec.glossary:
+            listed = load_glossaries(data_dir, _load_schemas_or_exit(data_dir), required=False).own_values(spec.glossary)
+        rows = with_one_spelling(rows, by, listed)
 
     span = None
     if per:
@@ -1229,10 +1314,12 @@ def _check_exists_once_or_exit(schema: CategorySchema, rows: list[dict], row_id:
         raise typer.Exit(code=1)
 
 
-def _warn_references(data_dir: Path, category: str, old_keys: list[str]) -> None:
-    """Lookups link by text, so renaming an entry leaves them behind."""
+def _warn_references(data_dir: Path, category: str, renames: dict[str, str]) -> None:
+    """Other entries link by text, so renaming an entry leaves them behind."""
     schemas = _load_schemas_or_exit(data_dir)
-    for old in old_keys:
+    for old, new in renames.items():
+        if old.casefold() == new.casefold():
+            continue  # links ignore case
         for name, count in references(data_dir, schemas, category, old).items():
             typer.echo(
                 f"{count} {name} {'entry still refers' if count == 1 else 'entries still refer'} to '{old}'."
@@ -1382,9 +1469,14 @@ def _reject_unknown_fields(schema: CategorySchema, prefill: dict[str, str]) -> N
     raise typer.Exit(code=2)
 
 
+def _can_ask() -> bool:
+    """True if there is someone to answer questions."""
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
 def _on_a_terminal() -> bool:
     """True if the full-screen form can be shown and used."""
-    return sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("TERM") != "dumb"
+    return _can_ask() and os.environ.get("TERM") != "dumb"
 
 
 class _EntryChanged(Exception):
@@ -1402,10 +1494,10 @@ def _check_unchanged(data_dir: Path, schema: CategorySchema, row: dict) -> None:
 def _fill_form_or_exit(
     data_dir: Path, schema: CategorySchema, vocab: dict, handler: CategoryHandler, settings: KeySettings,
     rows: list[dict], flags: dict[str, str], original: dict | None, write: Callable,
-) -> tuple[dict, bool]:
+) -> tuple[dict, list[str], list[Addition]]:
     """Opens the form; `write(result)` saves the entry while it is still
     open, so that what was typed survives a refusal. Returns the row
-    written, and whether its file had other pending changes."""
+    written, the files that had other pending changes, and the new names."""
     from .form import EntryForm, FormContext   # Textual is slow to load: only when a form opens
 
     undefined = [spec for spec in schema.fields if spec.vocab and not vocab.get(spec.vocab)]
@@ -1414,12 +1506,11 @@ def _fill_form_or_exit(
     if undefined:
         raise typer.Exit(code=2)
 
-    filename = category_csv_path(data_dir, schema.name).relative_to(data_dir).as_posix()
     done = {}
 
     def save(result) -> str | None:
         try:
-            done["dirty"] = is_file_dirty(data_dir, filename)
+            done["dirty"] = dirty_files(data_dir, schema, result.values, result.additions)
             done["row"] = write(result)
         except CommitFailed as exc:
             done["commit_failed"] = exc
@@ -1427,7 +1518,9 @@ def _fill_form_or_exit(
             return str(exc)
         return None
 
-    context = FormContext(data_dir, schema, _load_schemas_or_exit(data_dir), vocab, handler, settings, rows)
+    schemas = _load_schemas_or_exit(data_dir)
+    glossaries = load_glossaries(data_dir, schemas, required=False)
+    context = FormContext(data_dir, schema, schemas, vocab, handler, settings, rows, glossaries)
     form = EntryForm(context, {**(original or {}), **flags}, original, save)
     result = form.run()
     if form.return_code:   # it crashed, and said so
@@ -1438,18 +1531,44 @@ def _fill_form_or_exit(
     if result is None:
         typer.echo("Cancelled, nothing written.")
         raise typer.Exit(code=0)
-    return done["row"], done["dirty"]
+    return done["row"], done["dirty"], result.additions
 
 
-def _echo_written(verb: str, data_dir: Path, category: str, row_id: str, was_dirty: bool) -> None:
-    filename = category_csv_path(data_dir, category).relative_to(data_dir).as_posix()
-    if was_dirty:
-        typer.echo(
-            f"{verb} {category} entry {row_id} (not committed — {filename} has other "
-            "pending changes; run 'parco commit' when ready)."
-        )
-    else:
-        typer.echo(f"{verb} {category} entry {row_id}.")
+def _ask_additions(
+    data_dir: Path, schema: CategorySchema, vocab: dict, values: dict, original: dict | None = None,
+) -> list[Addition]:
+    schemas = _load_schemas_or_exit(data_dir)
+    glossaries = load_glossaries(data_dir, schemas, required=False)
+    return ask_additions(schema, schemas, vocab, glossaries, KnownValues(data_dir, schemas), values, original)
+
+
+def _write_or_exit(
+    data_dir: Path, schema: CategorySchema, values: dict, additions: list[Addition], write: Callable,
+) -> tuple[dict, list[str], list[Addition]]:
+    """Saves the answers to plain questions. A name that got its row since
+    it was asked about is used as it is."""
+    while True:
+        dirty = dirty_files(data_dir, schema, values, additions)
+        try:
+            return write(additions), dirty, additions
+        except NameRefused as exc:
+            typer.echo(f"{exc} Using it as it is.")
+            glossaries = load_glossaries(data_dir, _load_schemas_or_exit(data_dir), required=False)
+            left = [a for a in additions if not glossaries.is_known(a.name.glossary, a.name.value)]
+            additions = left if len(left) < len(additions) else []
+        except InvalidKey as exc:
+            typer.echo(f"Nothing written: {exc}")
+            raise typer.Exit(code=1)
+        except CommitFailed as exc:
+            typer.echo(f"Row written, but the commit failed: {exc}")
+            raise typer.Exit(code=1)
+
+
+def _echo_written(verb: str, category: str, row_id: str, dirty: list[str], additions: list[Addition]) -> None:
+    done = f"{verb} {category} entry {row_id}"
+    if additions:
+        done += ", with " + " and ".join(f"{added.name.glossary} {added.name.value}" for added in additions)
+    typer.echo(f"{done}{_not_committed(dirty)}.")
 
 
 @app.command(cls=CategoryHelpCommand, no_args_is_help=True, context_settings={"ignore_unknown_options": True, "allow_extra_args": True})
@@ -1469,11 +1588,13 @@ def add(
     existing_rows = load_category_rows(data_dir, category)
 
     if not plain and _on_a_terminal():
-        row, was_dirty = _fill_form_or_exit(
+        row, dirty, additions = _fill_form_or_exit(
             data_dir, schema, vocab, handler, settings, existing_rows, prefill, None,
-            lambda result: add_entry(data_dir, schema, result.values, key=result.key),
+            lambda result: add_entry(
+                data_dir, schema, result.values, key=result.key, additions=result.additions,
+            ),
         )
-        _echo_written("Added", data_dir, category, row["id"], was_dirty)
+        _echo_written("Added", category, row["id"], dirty, additions)
         return
 
     taken = [row.get("id") for row in existing_rows]
@@ -1482,18 +1603,15 @@ def add(
     values = collect_field_values(schema, vocab, prefill=prefill)
     if key is None and schema.key is not None:
         key = ask_new_key(schema, settings, values, taken, typed_key)
+    additions = _ask_additions(data_dir, schema, vocab, values)
     if not confirm_and_check_duplicates(handler, values, existing_rows, key=key):
         typer.echo("Aborted, nothing written.")
         raise typer.Exit(code=0)
 
-    filename = category_csv_path(data_dir, category).relative_to(data_dir).as_posix()
-    was_dirty_before = is_file_dirty(data_dir, filename)
-    try:
-        row = add_entry(data_dir, schema, values, key=key)
-    except CommitFailed as exc:
-        typer.echo(f"Row written, but the commit failed: {exc}")
-        raise typer.Exit(code=1)
-    _echo_written("Added", data_dir, category, row["id"], was_dirty_before)
+    row, dirty, additions = _write_or_exit(
+        data_dir, schema, values, additions, lambda new: add_entry(data_dir, schema, values, key=key, additions=new),
+    )
+    _echo_written("Added", category, row["id"], dirty, additions)
 
 
 @app.command(cls=CategoryHelpCommand, no_args_is_help=True, context_settings={"ignore_unknown_options": True, "allow_extra_args": True})
@@ -1527,14 +1645,16 @@ def edit(
     if not plain and _on_a_terminal():
         def write(result):
             _check_unchanged(data_dir, schema, row)
-            return edit_entry(data_dir, schema, row["id"], result.values, new_id=result.key)
+            return edit_entry(
+                data_dir, schema, row["id"], result.values, new_id=result.key, additions=result.additions,
+            )
 
-        updated, was_dirty = _fill_form_or_exit(
+        updated, dirty, additions = _fill_form_or_exit(
             data_dir, schema, vocab, handler, settings, existing_rows, prefill_flags, row, write,
         )
-        _echo_written("Edited", data_dir, category, updated["id"], was_dirty)
+        _echo_written("Edited", category, updated["id"], dirty, additions)
         if row["id"] and updated["id"] != row["id"]:
-            _warn_references(data_dir, category, [row["id"]])
+            _warn_references(data_dir, category, {row["id"]: updated["id"]})
         return
 
     taken = [other.get("id") for other in existing_rows if other is not row]
@@ -1543,20 +1663,18 @@ def edit(
     values = collect_field_values(schema, vocab, prefill={**row, **prefill_flags})
     if key is None and schema.key is not None:
         key = ask_key_after_edit(schema, settings, row, values, taken, typed_key)
+    additions = _ask_additions(data_dir, schema, vocab, values, original=row)
     if not confirm_and_check_duplicates(handler, values, existing_rows, self_id=row["id"], key=key):
         typer.echo("Aborted, nothing written.")
         raise typer.Exit(code=0)
 
-    filename = category_csv_path(data_dir, category).relative_to(data_dir).as_posix()
-    was_dirty_before = is_file_dirty(data_dir, filename)
-    try:
-        updated = edit_entry(data_dir, schema, row["id"], values, new_id=key)
-    except CommitFailed as exc:
-        typer.echo(f"Row written, but the commit failed: {exc}")
-        raise typer.Exit(code=1)
-    _echo_written("Edited", data_dir, category, updated["id"], was_dirty_before)
+    updated, dirty, additions = _write_or_exit(
+        data_dir, schema, values, additions,
+        lambda new: edit_entry(data_dir, schema, row["id"], values, new_id=key, additions=new),
+    )
+    _echo_written("Edited", category, updated["id"], dirty, additions)
     if row["id"] and updated["id"] != row["id"]:
-        _warn_references(data_dir, category, [row["id"]])
+        _warn_references(data_dir, category, {row["id"]: updated["id"]})
 
 
 def _rename_or_exit(data_dir: Path, schema: CategorySchema, renames: dict[str, str]) -> None:
@@ -1586,7 +1704,38 @@ def _rename_or_exit(data_dir: Path, schema: CategorySchema, renames: dict[str, s
     if was_dirty_before:
         done += f" (not committed — {filename} has other pending changes; run 'parco commit' when ready)"
     typer.echo(f"{done}.")
-    _warn_references(data_dir, schema.name, list(renames))
+    _warn_references(data_dir, schema.name, renames)
+
+
+def _renamed_everywhere(data_dir: Path, schema: CategorySchema, old: str, new: str) -> bool:
+    """Renames an entry whose name others show, in those too, after asking.
+    False when it is an ordinary rename."""
+    rows = load_category_rows(data_dir, schema.name)
+    if old == new or key_problem(new, []) or sum(row.get("id") == old for row in rows) != 1:
+        return False   # left to the ordinary rename, which says why
+    schemas = _load_schemas_or_exit(data_dir)
+    used = [f"{count} {name} {'entry' if count == 1 else 'entries'}" for name, count in references(data_dir, schemas, schema.name, old).items()]
+    use = f"{' and '.join(used)} {'use' if len(used) > 1 or not used[0].startswith('1 ') else 'uses'} '{old}'." if used else ""
+    same = next((row["id"] for row in rows if row.get("id") != old and (row.get("id") or "").casefold() == new.casefold()), None)
+    if same:
+        typer.echo(f"'{same}' already has its own row. {use}".rstrip())
+        if not typer.confirm(f"Merge '{old}' into '{same}'{' everywhere' if used else ''}?", default=False):
+            typer.echo("Nothing written.")
+            raise typer.Exit(code=1)
+        done, new = f"Merged {schema.name} entry {old} into {same}", same
+    elif used:
+        typer.echo(use)
+        if not typer.confirm("Change it there too?", default=True):
+            return False
+        done = f"Renamed {schema.name} entry {old} to {new}"
+    else:
+        return False
+    glossary = schema.provides.glossary
+    uses = spelling_uses(data_dir, schemas, load_glossaries(data_dir, schemas, required=False))
+    spellings = [name for name in uses.get(glossary.casefold(), {}) if name.casefold() == old.casefold()]
+    result = _unify_or_exit(data_dir, schemas, glossary, [old, *spellings], new, done)
+    typer.echo(f"{done}{_not_committed(result.dirty)}.")
+    return True
 
 
 def _choose_renames(category: str, renames: dict[str, str]) -> tuple[dict[str, str], bool]:
@@ -1676,7 +1825,7 @@ def rename(
     schema = _load_schema_or_exit(data_dir, category)
     if auto:
         _rename_outdated(data_dir, [schema])
-    else:
+    elif not (schema.provides and _can_ask() and _renamed_everywhere(data_dir, schema, old, new.strip())):
         _rename_or_exit(data_dir, schema, {old: new})
 
 
@@ -1827,12 +1976,12 @@ def import_ccv(
 
 translation_app = typer.Typer(
     no_args_is_help=True,
-    help="Manage translations.csv: UI section titles and content glossaries (e.g. place names)."
+    help="Manage translations.csv: section titles, labels, and words such as roles and programs."
 )
 app.add_typer(translation_app, name="translation")
 
 _CATEGORY_HELP = (
-    "The translations.csv category this belongs to (e.g. 'section' or 'city') "
+    "The translations.csv category this belongs to (e.g. 'section' or 'role') "
     "— not a data category like 'publications'."
 )
 
@@ -1846,6 +1995,10 @@ def translation_add(
 ):
     """Add a new translation entry to translations.csv."""
     data_dir = _find_repo_or_exit()
+    for schema in _load_schemas_or_exit(data_dir).values():
+        if schema.provides and schema.provides.glossary.casefold() == category.casefold():
+            typer.echo(f"'{category}' names are kept in {schema.name}: run `parco add {schema.name}`.")
+            raise typer.Exit(code=2)
 
     if en is None:
         en = typer.prompt("en ([Enter] to skip)", default="", show_default=False)
@@ -1965,10 +2118,10 @@ def translation_list(
     if category:
         entries = [e for e in entries if e.category == category]
     if search:
-        needle = search.lower()
+        needle = fold(search)
         entries = [
             e for e in entries
-            if needle in e.id.lower() or needle in e.en.lower() or needle in e.fr.lower()
+            if any(needle in fold(text) for text in (e.id, e.en, e.fr))
         ]
 
     if not entries:

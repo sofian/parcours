@@ -82,7 +82,7 @@ Depends on: 1.
   show first when a category has many; which existing values are
   suggested; what else moves to the form (`lint --fix`, the row picker).
 
-### 2. Lighter translations and organizations (`planned`)
+### 2. Lighter translations and organizations (`done`)
 
 Shrink `translations.csv` to what really needs translating.
 
@@ -96,12 +96,29 @@ Shrink `translations.csv` to what really needs translating.
   raises no warning. Strict translation stays for interface strings
   (section titles, labels).
 - A migration removes the rows that are no longer needed.
+- Decided for organizations: a name that is the same in both languages
+  is only typed in the entry; a translated name or an acronym gets an
+  `organizations` row holding its French and English names. The form
+  offers to create it without requiring it, `parco lint` reports names
+  that look too much alike, and `translations.csv` no longer holds any
+  organization. ROR was tested as a source and set aside: it knows too
+  few art venues.
+- Decided for cities: the tool ships a small table of the cities whose
+  French and English names differ, and `translations.csv` overrides it.
+  Names come from GeoNames (CC BY 4.0, needs a credit). It covers each
+  country's capital and largest city, plus every city with at least 3
+  organizations in ROR (Research Organization Registry, CC0): 373
+  names, proofread. A corrections file shipped with the tool adds or
+  fixes names and survives regeneration. The country tells apart
+  London (Canada) and London (United Kingdom).
+- Added along the way: searches, filters and totals ignore case and
+  accents; `parco lint --fix` is the one way to correct data, and gives a
+  name written in several ways one spelling; `parco rename` updates the
+  entries that use an organization.
 
 Depends on: 1, 1b.
 
-- To settle: which glossaries stay in `translations.csv` (programs,
-  roles); how a deliberate "same in all languages" differs from a
-  forgotten translation.
+Design: `docs/superpowers/specs/2026-12-31-lighter-translations-design.md`.
 
 ### 3. Links between entries (`planned`)
 
@@ -124,8 +141,8 @@ Depends on: 1.
 ### 4. City directory (`planned`)
 
 A world city list shipped with the tool. Typing a city fills in its
-country and gives its translated name; the entry form asks only when
-the name is ambiguous (London, Ontario or London, United Kingdom).
+country; the entry form asks only when the name is ambiguous (London,
+Ontario or London, United Kingdom). Translated names come from slice 2.
 
 - To settle: data source and licence, size of the bundled file, cities
   missing from the list.

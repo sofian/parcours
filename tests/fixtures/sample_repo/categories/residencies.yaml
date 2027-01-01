@@ -10,7 +10,7 @@ fields:
   - {name: organization, required: true, glossary: organization,
      help: "The host, e.g. Hexagram."}
   - {name: city, required: true, glossary: city,
-     help: "Where it took place, e.g. The Hague; Online for an online event. Its French and English names go in translations.csv."}
+     help: "Where it took place, e.g. The Hague; Online for an online event."}
   - {name: country, required: true, glossary: country, fill_from: city,
      help: "e.g. Netherlands."}
   - {name: start_date, type: date, precision: month, required: true,

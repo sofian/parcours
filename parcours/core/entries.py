@@ -9,6 +9,7 @@ import subprocess
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .data import category_csv_path, load_category_rows
 from .keys import (
@@ -16,6 +17,9 @@ from .keys import (
 )
 from .repo import load_repo_config
 from .schema import CategorySchema
+
+if TYPE_CHECKING:
+    from .additions import Addition   # which builds on this module
 
 _ID_BYTES = 3  # secrets.token_hex(3) -> 6 hex characters
 
@@ -39,6 +43,11 @@ class KeyRequired(Exception):
 class InvalidKey(ValueError):
     """Raised for a key that is taken, blank or badly formed. Nothing has
     been written."""
+
+
+class NameRefused(InvalidKey):
+    """Raised when a new name the entry brings can't get its row, because
+    it has one by now. Nothing has been written."""
 
 
 class AmbiguousKey(Exception):
@@ -127,37 +136,76 @@ def is_file_dirty(data_dir: Path, filename: str) -> bool:
     return bool(status.stdout) and not status.stdout.startswith(b"??")
 
 
-def git_commit(data_dir: Path, filename: str, message: str, was_already_dirty: bool) -> bool:
-    """Commits `filename`'s current content, unless `was_already_dirty`
-    (computed by the caller via `is_file_dirty`, BEFORE writing) — in
-    that case the write still happened, but committing now would
-    silently fold every other pending change in that file into a
-    message that only names this one row. Returns whether it actually
-    committed."""
+def git_commit(data_dir: Path, filenames: str | list[str], message: str, was_already_dirty: bool) -> bool:
+    """Commits the current content of these files and nothing else, unless
+    `was_already_dirty` (computed by the caller via `is_file_dirty`, BEFORE
+    writing) — in that case the write still happened, but committing now
+    would silently fold every other pending change in them into a message
+    that only names this one row. Returns whether it actually committed."""
+    if was_already_dirty:
+        return False
+    filenames = [filenames] if isinstance(filenames, str) else filenames
     try:
-        subprocess.run(["git", "add", filename], cwd=data_dir, check=True, capture_output=True)
+        subprocess.run(["git", "add", "--", *filenames], cwd=data_dir, check=True, capture_output=True)
 
         status_after = subprocess.run(
-            ["git", "status", "--porcelain", "--", filename],
+            ["git", "status", "--porcelain", "--", *filenames],
             cwd=data_dir, check=True, capture_output=True,
         )
         if not status_after.stdout.strip():
-            # Nothing changed for this file (e.g. an edit with identical values) —
+            # Nothing changed (e.g. an edit with identical values) —
             # the row is already correctly on disk, so there's nothing to commit.
             return False
 
-        if was_already_dirty:
-            return False
-
-        subprocess.run(["git", "commit", "-m", message], cwd=data_dir, check=True, capture_output=True)
+        subprocess.run(["git", "commit", "-m", message, "--", *filenames], cwd=data_dir, check=True, capture_output=True)
     except subprocess.CalledProcessError as exc:
         stderr = exc.stderr.decode() if exc.stderr else str(exc)
         raise CommitFailed(f"git commit failed: {stderr}") from exc
     return True
 
 
-def add_entry(data_dir: Path, schema: CategorySchema, values: dict, key: str | None = None) -> dict:
-    """`key` is the one the user typed or accepted; None generates it."""
+def _filename(data_dir: Path, path: Path) -> str:
+    return path.relative_to(data_dir).as_posix()
+
+
+def dirty_files(data_dir: Path, schema: CategorySchema, values: dict, additions: "Iterable[Addition]" = ()) -> list[str]:
+    """The files saving this entry would write that have pending changes of
+    their own: with any, `add_entry` and `edit_entry` don't commit."""
+    from .additions import addition_path, used_additions
+
+    paths = [category_csv_path(data_dir, schema.name)]
+    paths += [addition_path(data_dir, addition) for addition in used_additions(schema, values, additions)]
+    return [name for name in dict.fromkeys(_filename(data_dir, path) for path in paths) if is_file_dirty(data_dir, name)]
+
+
+def _write_entry(
+    data_dir: Path, schema: CategorySchema, rows: list[dict], values: dict, additions: "Iterable[Addition]", message: str,
+) -> None:
+    """Writes the category's `rows` and the new names `values` uses, all in
+    one commit. Whatever can be refused is, before the first write."""
+    from .additions import NameTaken, rows_to_add, used_additions
+
+    csv_path = category_csv_path(data_dir, schema.name)
+    files = {csv_path: (schema.field_names(), rows)}
+    try:
+        for new in rows_to_add(data_dir, used_additions(schema, values, additions)):
+            before = files[new.path][1] if new.path in files else load_category_rows(data_dir, new.path.stem)
+            files[new.path] = (new.fieldnames, [*before, *new.rows])
+    except NameTaken as exc:
+        raise NameRefused(str(exc)) from exc
+
+    filenames = [_filename(data_dir, path) for path in files]
+    was_already_dirty = any([is_file_dirty(data_dir, name) for name in filenames])
+    for path, (fieldnames, content) in files.items():
+        write_all_rows(path, fieldnames, content)
+    git_commit(data_dir, filenames, message, was_already_dirty)
+
+
+def add_entry(
+    data_dir: Path, schema: CategorySchema, values: dict, key: str | None = None, additions: "Iterable[Addition]" = (),
+) -> dict:
+    """`key` is the one the user typed or accepted; None generates it.
+    `additions` are the new names it brings, written in the same commit."""
     rows = load_category_rows(data_dir, schema.name)
     taken = [row.get("id") for row in rows]
     row_id = new_id(data_dir, schema, values, taken) if key is None else key
@@ -165,19 +213,16 @@ def add_entry(data_dir: Path, schema: CategorySchema, values: dict, key: str | N
     if problem:
         raise InvalidKey(problem)
     row = {"id": row_id, **values}
-    filename = category_csv_path(data_dir, schema.name).relative_to(data_dir).as_posix()
-
-    rows.append(row)
-    was_already_dirty = is_file_dirty(data_dir, filename)
-    write_all_rows(category_csv_path(data_dir, schema.name), schema.field_names(), rows)
-    git_commit(data_dir, filename, f"Added {schema.name} entry {row_id}", was_already_dirty)
+    _write_entry(data_dir, schema, [*rows, row], values, additions, f"Added {schema.name} entry {row_id}")
     return row
 
 
 def edit_entry(
-    data_dir: Path, schema: CategorySchema, row_id: str, values: dict, new_id: str | None = None
+    data_dir: Path, schema: CategorySchema, row_id: str, values: dict, new_id: str | None = None,
+    additions: "Iterable[Addition]" = (),
 ) -> dict:
-    """`new_id` also renames the entry, in the same commit."""
+    """`new_id` also renames the entry, and `additions` are the new names
+    it brings, all in the same commit."""
     rows = load_category_rows(data_dir, schema.name)
     check_exists_once(schema, rows, row_id)
     message = f"Edited {schema.name} entry {row_id}"
@@ -186,12 +231,9 @@ def edit_entry(
         message = f"Edited {schema.name} entry {new_id} " + (f"(was {row_id})" if row_id else "(had no id)")
         row_id = new_id
 
-    filename = category_csv_path(data_dir, schema.name).relative_to(data_dir).as_posix()
     updated_row = {"id": row_id, **values}
     new_rows = [{**row, **updated_row} if row.get("id") == row_id else row for row in rows]
-    was_already_dirty = is_file_dirty(data_dir, filename)
-    write_all_rows(category_csv_path(data_dir, schema.name), schema.field_names(), new_rows)
-    git_commit(data_dir, filename, message, was_already_dirty)
+    _write_entry(data_dir, schema, new_rows, values, additions, message)
     return updated_row
 
 

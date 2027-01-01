@@ -8,12 +8,12 @@ _FUNDER_TYPE = Lookup("funder_type", "organizations", "funder", "type")
 
 def test_index_maps_keys_to_the_target_field(tmp_path):
     write_organizations(tmp_path, "FRQSC,research-council\nCALQ,arts-council\n")
-    assert lookup_index(tmp_path, _FUNDER_TYPE) == {"FRQSC": "research-council", "CALQ": "arts-council"}
+    assert lookup_index(tmp_path, _FUNDER_TYPE) == {"frqsc": "research-council", "calq": "arts-council"}
 
 
 def test_index_skips_blank_keys_and_keeps_the_first_duplicate(tmp_path):
-    write_organizations(tmp_path, ",orphan\n FRQSC ,research-council\nFRQSC,other\n")
-    assert lookup_index(tmp_path, _FUNDER_TYPE) == {"FRQSC": "research-council"}
+    write_organizations(tmp_path, ",orphan\n FRQSC ,research-council\nfrqsc,other\n")
+    assert lookup_index(tmp_path, _FUNDER_TYPE) == {"frqsc": "research-council"}
 
 
 def test_index_is_empty_when_the_target_csv_is_missing(tmp_path):
@@ -21,11 +21,11 @@ def test_index_is_empty_when_the_target_csv_is_missing(tmp_path):
 
 
 def test_value_matches_a_stripped_key():
-    assert lookup_value({"FRQSC": "research-council"}, {"funder": " FRQSC "}, _FUNDER_TYPE) == "research-council"
+    assert lookup_value({"frqsc": "research-council"}, {"funder": " Frqsc "}, _FUNDER_TYPE) == "research-council"
 
 
 def test_value_is_none_for_blank_or_unknown_keys_or_blank_targets():
-    index = {"FRQSC": "research-council", "CALQ": ""}
+    index = {"frqsc": "research-council", "calq": ""}
     assert lookup_value(index, {"funder": ""}, _FUNDER_TYPE) is None
     assert lookup_value(index, {}, _FUNDER_TYPE) is None
     assert lookup_value(index, {"funder": "Nobody"}, _FUNDER_TYPE) is None
@@ -204,3 +204,30 @@ def test_references_counts_entries_that_look_a_key_up(tmp_path):
     assert references(repo, schemas, "organizations", "FRQSC") == {"grants": 2}
     assert references(repo, schemas, "organizations", "Nobody") == {}
     assert references(repo, schemas, "grants", "FRQSC") == {}
+
+
+def test_a_lookup_ignores_case_everywhere(tmp_path):
+    from parcours.core.data import run_select_query
+    from parcours.core.lint import run_lint
+    from parcours.core.schema import load_all_schemas
+
+    repo = lint_repo(tmp_path, grants_rows="g1,frqsc\n")
+    schemas = load_all_schemas(repo / "categories")
+    assert lookup_value(lookup_index(repo, _FUNDER_TYPE), {"funder": "frqsc"}, _FUNDER_TYPE) == "research-council"
+    _, rows = run_select_query(repo, "SELECT funder_type FROM grants")
+    assert rows == [{"funder_type": "research-council"}]
+    assert references(repo, schemas, "organizations", "FRQSC") == {"grants": 1}
+    assert run_lint(repo) == []
+
+
+def test_entries_showing_a_provided_name_refer_to_its_row(tmp_path):
+    from parcours.core.schema import load_all_schemas
+
+    repo = lookup_repo(tmp_path)
+    (repo / "categories" / "organizations.yaml").write_text(
+        "name: organizations\nprovides: {glossary: organization, name: name}\n"
+        "fields: [{name: id}, {name: type}, {name: name_en}, {name: name_fr}]\n", encoding="utf-8")
+    (repo / "categories" / "shows.yaml").write_text(
+        "name: shows\nfields: [{name: id}, {name: venue, glossary: organization}]\n", encoding="utf-8")
+    (repo / "entries" / "shows.csv").write_text("id,venue\ns1,FRQSC\ns2,Nobody\n", encoding="utf-8")
+    assert references(repo, load_all_schemas(repo / "categories"), "organizations", "FRQSC") == {"grants": 1, "shows": 1}

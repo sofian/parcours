@@ -1,4 +1,8 @@
-id,weight,type,city,country,url,comment
-SSHRC,,research-council,Ottawa,Canada,https://www.sshrc-crsh.gc.ca,
-CALQ,,arts-council,Montreal,Canada,,
-UEX,,university,Montreal,Canada,,Invented university
+id,weight,name_en,name_fr,type,city,country,url,comment
+SSHRC,,Social Sciences and Humanities Research Council,Conseil de recherches en sciences humaines,research-council,Ottawa,Canada,https://www.sshrc-crsh.gc.ca,
+CALQ,,,Conseil des arts et des lettres du Québec,arts-council,Montreal,Canada,,
+UEX,,Example University,Université Exemple,university,Montreal,Canada,,Invented university
+School of Media,,School of Media,École des médias,,,,,
+Baltic Media Fund,,Baltic Media Fund,Fonds médiatique balte,,,,,
+Sample Nights,,Sample Nights,Nuits Exemple,,,,,
+Sample Research Network,,Sample Research Network,Réseau de recherche Exemple,,,,,

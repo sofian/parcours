@@ -7,6 +7,8 @@ from pathlib import Path
 
 import duckdb
 
+from .text import fold
+
 CATEGORY_ENTRIES_DIR = "entries"
 
 
@@ -44,7 +46,8 @@ def query_category_rows(
     defaults: dict[str, str] | None = None,
 ) -> list[dict]:
     """`defaults` maps a field to the value a blank cell stands for, so a
-    filter on that value also matches blank cells."""
+    filter on that value also matches blank cells. Filters ignore case
+    and accents."""
     csv_path = category_csv_path(data_dir, category_name)
     if not csv_path.is_file():
         return []
@@ -59,13 +62,12 @@ def query_category_rows(
             # otherwise be iterated character-by-character below.
             if not isinstance(allowed_values, (list, tuple)):
                 allowed_values = [allowed_values]
-            placeholders = ", ".join("?" for _ in allowed_values)
             column = f'"{field_name}"'
             if defaults and field_name in defaults:
                 column = f"COALESCE(NULLIF(TRIM({column}), ''), ?)"
                 params.append(defaults[field_name])
-            clauses.append(f"{column} IN ({placeholders})")
-            params.extend(allowed_values)
+            clauses.append(f"{column} IN (SELECT unnest(?))")
+            params.append(_stored_spellings(csv_path, field_name, allowed_values, (defaults or {}).get(field_name)))
 
     if date_range:
         date_field, after, before = date_range
@@ -119,6 +121,21 @@ def query_category_rows(
         return [dict(zip(columns, row)) for row in result.fetchall()]
     finally:
         connection.close()
+
+
+def _stored_spellings(csv_path: Path, field_name: str, wanted: list, default: str | None) -> list[str]:
+    """The values of a column that are `wanted` ones but for case and
+    accents. An unknown column has none: the query itself reports it."""
+    wanted = {fold(str(value)) for value in wanted}
+    connection = duckdb.connect(database=":memory:")
+    try:
+        rows = connection.execute(
+            f'SELECT DISTINCT "{field_name}" FROM read_csv_auto(?, ALL_VARCHAR=TRUE)', [str(csv_path)]).fetchall()
+    except duckdb.BinderException:
+        rows = []
+    finally:
+        connection.close()
+    return [value for value in {default, *(value for value, in rows)} if value is not None and fold(value) in wanted]
 
 
 class NotASelectQuery(Exception):
@@ -211,10 +228,11 @@ def _sql_identifier(name: str) -> str:
 
 def _lookup_select(connection, data_dir: Path, inner: str, schemas: dict, schema, computed: list[str]) -> str:
     """`inner`'s rows plus one column per lookup: the target field of the
-    first target row whose stripped `id` equals the stripped `match` value
-    — the same rule as `lookups.lookup_index`. A misconfigured lookup (lint
-    reports it) adds no column; a target that can't be read, or rows with
-    no `match` column, give a NULL one, without affecting other lookups."""
+    first target row whose `id` equals the `match` value, ignoring case and
+    outer spaces, the same rule as `lookups.lookup_index`. A misconfigured
+    lookup (lint reports it) adds no column; a target that can't be read,
+    or rows with no `match` column, give a NULL one, without affecting
+    other lookups."""
     from .lookups import KEY_FIELD, lookup_config_errors
 
     broken = {name for name, _ in lookup_config_errors(schemas, schema, computed)}
@@ -236,11 +254,11 @@ def _lookup_select(connection, data_dir: Path, inner: str, schemas: dict, schema
         columns.append(f"NULLIF({alias}._v, '') AS {name}")
         joins.append(f"""
         LEFT JOIN (
-            SELECT trim({key}) AS _k, {field} AS _v
+            SELECT lower(trim({key})) AS _k, {field} AS _v
             FROM (SELECT *, row_number() OVER () AS _parco_n FROM {target})
             WHERE trim({key}) <> ''
-            QUALIFY row_number() OVER (PARTITION BY trim({key}) ORDER BY _parco_n) = 1
-        ) {alias} ON {alias}._k = trim(_parco_src.{match})""")
+            QUALIFY row_number() OVER (PARTITION BY lower(trim({key})) ORDER BY _parco_n) = 1
+        ) {alias} ON {alias}._k = lower(trim(_parco_src.{match}))""")
     if not columns:
         return inner
     return f"SELECT _parco_src.*, {', '.join(columns)} FROM ({inner}) _parco_src" + "".join(joins)
@@ -328,9 +346,10 @@ def filter_rows(rows: list[dict], filters: dict[str, list[str]]) -> list[dict]:
     """In-Python counterpart of `query_category_rows`' `filters`, for
     fields that only exist once rows are merged with derived values (e.g.
     a publication's `type`), so DuckDB can't filter on them."""
+    wanted = {name: {fold(value) for value in values} for name, values in filters.items()}
     return [
         row for row in rows
-        if all((row.get(name) or "") in values for name, values in filters.items())
+        if all(fold(row.get(name)) in wanted[name] for name in filters)
     ]
 
 

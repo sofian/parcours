@@ -162,3 +162,18 @@ def test_translation_list_reports_none_when_translations_csv_missing(tmp_path, m
 
     assert result.exit_code == 0
     assert "No translations found" in result.stdout
+
+
+def test_translation_add_refuses_a_name_kept_in_a_category(tmp_path, monkeypatch):
+    repo = _setup_data_repo(tmp_path)
+    (repo / "categories").mkdir()
+    (repo / "categories" / "organizations.yaml").write_text(
+        "name: organizations\nkey: given\nprovides: {glossary: organization, name: name}\n"
+        "fields: [{name: id}, {name: name_en}, {name: name_fr}]\n", encoding="utf-8")
+    monkeypatch.chdir(repo)
+
+    result = runner.invoke(app, ["translation", "add", "organization", "EXL"])
+
+    assert result.exit_code == 2
+    assert "'organization' names are kept in organizations: run `parco add organizations`." in result.stdout
+    assert not (repo / "entries" / "translations.csv").exists()
