@@ -82,7 +82,7 @@ Depends on: 1.
   show first when a category has many; which existing values are
   suggested; what else moves to the form (`lint --fix`, the row picker).
 
-### 2. Lighter translations and organizations (`defined`)
+### 2. Lighter translations and organizations (`in progress`)
 
 Shrink `translations.csv` to what really needs translating.
 
