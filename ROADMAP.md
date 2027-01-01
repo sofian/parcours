@@ -82,7 +82,7 @@ Depends on: 1.
   show first when a category has many; which existing values are
   suggested; what else moves to the form (`lint --fix`, the row picker).
 
-### 2. Lighter translations and organizations (`in progress`)
+### 2. Lighter translations and organizations (`done`)
 
 Shrink `translations.csv` to what really needs translating.
 
@@ -111,6 +111,10 @@ Shrink `translations.csv` to what really needs translating.
   names, proofread. A corrections file shipped with the tool adds or
   fixes names and survives regeneration. The country tells apart
   London (Canada) and London (United Kingdom).
+- Added along the way: searches, filters and totals ignore case and
+  accents; `parco lint --fix` is the one way to correct data, and gives a
+  name written in several ways one spelling; `parco rename` updates the
+  entries that use an organization.
 
 Depends on: 1, 1b.
 
