@@ -80,6 +80,7 @@ from ..core.rates import (
 )
 from ..core.repo import DataRepoNotFound, find_data_repo, load_repo_config
 from ..core.schema import CategorySchema, SchemaError, load_all_schemas
+from ..core.spellings import Use, find_variants, spelling_uses, unify as unify_spellings, with_one_spelling
 from ..core.stats import (
     STATISTICS, Measure, UnknownStatistic, UnknownStatsField, active_year_counts, aggregate_counts, group_key,
     has_end_date, number, overlaps_window, resolve_statistics, row_interval, row_year, summarize,
@@ -90,6 +91,7 @@ from ..core.sync import (
     SYNC_FILENAME, Remote, SyncConfigError, SyncError, add_remote, add_remote_to_config, current_branch,
     git_remote_url, load_remotes, push, select_remotes, set_remote_url,
 )
+from ..core.text import fold
 from ..core.text_format import default_view_for, entry_lines
 from ..core.translations import (
     TranslationExists,
@@ -654,6 +656,13 @@ unless --no-spread."""
         handler = load_handler(schema, HandlerContext(data_dir=data_dir))  # re-reads any rates just fetched
     if handler is not None and (derived_filters or by in derived_fields or value_field in derived_fields):
         rows = _add_derived_values(handler, rows, derived_filters)
+
+    if by and by != "year":
+        spec = schema.get_field(by)
+        listed = []
+        if spec is not None and spec.glossary:
+            listed = load_glossaries(data_dir, _load_schemas_or_exit(data_dir), required=False).own_values(spec.glossary)
+        rows = with_one_spelling(rows, by, listed)
 
     span = None
     if per:
@@ -1719,6 +1728,97 @@ def rename(
         _rename_or_exit(data_dir, schema, {old: new})
 
 
+@app.command()
+def unify(
+    glossary: str = typer.Argument(None, help="What to unify: organization, role, city... (default: ask about everything)"),
+    old: str = typer.Argument(None, help="The spelling to replace"),
+    new: str = typer.Argument(None, help="The one to use everywhere instead"),
+):
+    """Give each name one spelling in every entry: asks about those written
+    in several ways, or replaces OLD with NEW."""
+    data_dir = _find_repo_or_exit()
+    schemas = _load_schemas_or_exit(data_dir)
+    if old is not None and new is None:
+        typer.echo("Give both the spelling to replace and the one to use.")
+        raise typer.Exit(code=2)
+    glossaries = load_glossaries(data_dir, schemas, required=False)
+    uses = spelling_uses(data_dir, schemas, glossaries)
+    if glossary is not None:
+        glossary = glossary.casefold()
+        if glossary not in uses:
+            typer.echo(f"No glossary '{glossary}' in use. There are: {', '.join(sorted(uses))}.")
+            raise typer.Exit(code=2)
+    if old is not None:
+        if old.strip() not in uses[glossary]:
+            typer.echo(f"No entry uses '{old}' as {glossary}.")
+            suggestions = close_matches(old, list(uses[glossary]))
+            if suggestions:
+                typer.echo(f"Did you mean: {', '.join(suggestions)}?")
+            raise typer.Exit(code=2)
+        _unify_or_exit(data_dir, schemas, glossary, [old.strip()], new)
+        return
+
+    asked: set[tuple[str, frozenset]] = set()
+    while True:
+        variants = next((
+            v for v in find_variants(uses, glossaries)
+            if glossary in (None, v.glossary) and (v.glossary, frozenset(v.spellings)) not in asked
+        ), None)
+        if variants is None:
+            break
+        asked.add((variants.glossary, frozenset(variants.spellings)))
+        names = uses[variants.glossary]
+        typer.echo(f"\n{variants.glossary}{'' if variants.certain else ' (maybe two different ones)'}:")
+        for number, name in enumerate(variants.spellings, start=1):
+            typer.echo(f"  {number}. {name} ({_describe_use(names[name])})")
+        choice = _ask_spelling(len(variants.spellings))
+        if choice is None:
+            return
+        if choice:
+            kept = variants.spellings[choice - 1]
+            _unify_or_exit(data_dir, schemas, variants.glossary, [s for s in variants.spellings if s != kept], kept)
+            glossaries = load_glossaries(data_dir, schemas, required=False)
+            uses = spelling_uses(data_dir, schemas, glossaries)
+    if not asked:
+        typer.echo("Every name has one spelling.")
+
+
+def _describe_use(use: Use) -> str:
+    count = "1 entry" if use.count == 1 else f"{use.count} entries"
+    return f"{count}, has its own row" if use.listed else count
+
+
+def _ask_spelling(count: int) -> int | None:
+    """The number to keep, 0 to leave them as they are, None to stop."""
+    while True:
+        answer = typer.prompt("Keep which one, by number ([Enter] to leave as is, q to quit)", default="", show_default=False).strip()
+        if answer.lower() == "q":
+            return None
+        if not answer:
+            return 0
+        if answer.isdecimal() and 1 <= int(answer) <= count:
+            return int(answer)
+        typer.echo(f"Type a number from 1 to {count}.")
+
+
+def _unify_or_exit(data_dir: Path, schemas: dict[str, CategorySchema], glossary: str, old: list[str], new: str) -> None:
+    try:
+        done = unify_spellings(data_dir, schemas, load_glossaries(data_dir, schemas, required=False), glossary, old, new)
+    except InvalidKey as exc:
+        typer.echo(str(exc))
+        raise typer.Exit(code=2)
+    except FileOpenElsewhere as exc:
+        typer.echo(str(exc))
+        raise typer.Exit(code=1)
+    except CommitFailed as exc:
+        typer.echo(f"Names written, but the commit failed: {exc}")
+        raise typer.Exit(code=1)
+    message = f"Now '{new.strip()}' everywhere ({'1 entry' if done.entries == 1 else f'{done.entries} entries'} changed)"
+    if done.dirty:
+        message += f", not committed: {' and '.join(done.dirty)} had other pending changes; run 'parco commit' when ready"
+    typer.echo(f"{message}.")
+
+
 @app.command(cls=CategoryHelpCommand, no_args_is_help=True)
 def delete(
     category: str = typer.Argument(None, help="Category to delete an entry from", autocompletion=complete_category),
@@ -2008,10 +2108,10 @@ def translation_list(
     if category:
         entries = [e for e in entries if e.category == category]
     if search:
-        needle = search.lower()
+        needle = fold(search)
         entries = [
             e for e in entries
-            if needle in e.id.lower() or needle in e.en.lower() or needle in e.fr.lower()
+            if any(needle in fold(text) for text in (e.id, e.en, e.fr))
         ]
 
     if not entries:

@@ -2,20 +2,19 @@
 `parco lint` (see SPECS.md, "CLI" → "Validation"). Returns structured
 `LintIssue`s — no printing here, per the core/interface split."""
 
-from dataclasses import dataclass, field as dataclass_field
 from pathlib import Path
 
 from .lookups import lookup_config_errors, lookup_index
 from .data import load_category_rows
 from .entries import key_settings
-from .glossaries import Glossaries, country_field, load_glossaries
+from .glossaries import Glossaries, load_glossaries
 from .handlers import load_handler
 from .handlers.base import HandlerContext
 from .keys import GIVEN, KeyConfigError, key_config_errors, key_problem
 from .rates import RatesTable, convert_row, has_amount, load_rates, report_currency, row_conversion
 from .listing import UnknownListField, list_columns
 from .schema import CategorySchema, SchemaError, load_all_schemas
-from .suggest import alike
+from .spellings import Use, find_variants, spelling_uses
 from .validation import LintIssue, validate_common
 from .vocab import VocabError, load_vocab
 
@@ -57,57 +56,24 @@ def _check_leftover_names(glossaries: Glossaries) -> list[LintIssue]:
     ]
 
 
-@dataclass
-class _Use:
-    """Where a name is used: how many times, the first entry of each
-    category that does, and whether a list of names has it."""
-    count: int = 0
-    first: dict[str, tuple[str | None, str]] = dataclass_field(default_factory=dict)
-    known: bool = True
-
-
-def _name_uses(
-    data_dir: Path, schemas: dict[str, CategorySchema], glossaries: Glossaries,
-) -> dict[str, dict[str, _Use]]:
-    """`{glossary: {name: use}}` for the open glossaries of names."""
-    uses: dict[str, dict[str, _Use]] = {}
-    for schema in schemas.values():
-        fields = [
-            f for f in schema.fields
-            if f.glossary and glossaries.holds_names(f.glossary) and not glossaries.is_closed(f.glossary)
-        ]
-        of_country = country_field(schema)
-        for row in load_category_rows(data_dir, schema.name) if fields else []:
-            for field in fields:
-                name = (row.get(field.name) or "").strip()
-                if not name:
-                    continue
-                use = uses.setdefault(field.glossary.casefold(), {}).setdefault(name, _Use())
-                use.count += 1
-                use.first.setdefault(schema.name, (row.get("id"), field.name))
-                use.known &= glossaries.is_known(field.glossary, name, (row.get(of_country) or "") if of_country else "")
-    return uses
-
-
-def _check_similar_names(uses: dict[str, dict[str, _Use]], category_filter: str | None) -> list[LintIssue]:
-    """Names that look like one thing written two ways, reported once, on
-    the first entry with the one more likely wrong: the one no list has,
-    then the less used. Two listed names are known to be distinct."""
+def _check_spellings(
+    uses: dict[str, dict[str, Use]], glossaries: Glossaries, category_filter: str | None,
+) -> list[LintIssue]:
+    """One thing written in two ways, or two names that may be: reported
+    once per spelling, on the first entry with the one more likely wrong."""
     issues = []
-    for names in uses.values():
-        for pair in alike(list(names)):
-            if all(names[name].known for name in pair):
+    for variants in find_variants(uses, glossaries):
+        names, (right, *others) = uses[variants.glossary], variants.spellings
+        for wrong in others:
+            first = names[wrong].first
+            category = category_filter or next(iter(first), None)
+            if category not in first:
                 continue
-            right, wrong = sorted(pair, key=lambda name: (names[name].known, names[name].count), reverse=True)
-            category = category_filter or next(iter(names[wrong].first))
-            if category not in names[wrong].first:
-                continue
-            row_id, field = names[wrong].first[category]
             count = names[right].count
-            issues.append(LintIssue(
-                category, row_id, field,
-                f"'{wrong}' looks like '{right}', used {'once' if count == 1 else f'{count} times'}", severity="warning",
-            ))
+            message = (
+                f"'{wrong}' is also written '{right}': `parco unify` makes them one" if variants.certain
+                else f"'{wrong}' looks like '{right}', used {'once' if count == 1 else f'{count} times'}")
+            issues.append(LintIssue(category, *first[category], message, severity="warning"))
     return issues
 
 
@@ -251,7 +217,7 @@ def run_lint(data_dir: Path, category_filter: str | None = None) -> list[LintIss
                 issues.extend(_check_lookups(schema, row, indexes))
                 if has_amount(schema):
                     issues.extend(_check_exchange_rate(data_dir, schema, row, rates))
-        issues.extend(_check_similar_names(_name_uses(data_dir, schemas, glossaries), category_filter))
+        issues.extend(_check_spellings(spelling_uses(data_dir, schemas, glossaries), glossaries, category_filter))
     except (VocabError, SchemaError, KeyConfigError, FileNotFoundError, KeyError) as exc:
         raise ConfigError(f"Config error: {exc}") from exc
 

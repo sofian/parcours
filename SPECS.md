@@ -1894,6 +1894,16 @@ Amounts can be converted to a reporting currency, mainly for statistics.
 - **Matching** ignores case everywhere: "Montreal" and "montreal" are the
   same name. What was typed is kept for display, and `edit` never changes a
   row's stored casing.
+- **One spelling per name.** Looking things up (`--search`, `--filter`, a
+  profile's `filter`, `stats --by`) ignores case and accents
+  (`core/text.py`'s `fold`), so spellings never split a result. A total
+  shows the spelling of the name's own row, else the most used one. `parco
+  unify` then cleans the data: it lists each name or word written in
+  several ways (the same but for case and accents, then those much alike),
+  asks which to keep, and writes it in every entry, in one commit per
+  answer. `parco unify <glossary> <old> <new>` does it for two given ones,
+  which also merges or renames their rows in `organizations.csv` or
+  `translations.csv`. Fields with a `vocab:` and entry keys are left alone.
 - **Managing translations:** `translations.csv` has no `categories/*.yaml`
   schema (it's a fixed shape: `id, category, en, fr`), so it gets its own
   small command group rather than reusing `add`/`edit`/`delete`/`list`:
@@ -2469,6 +2479,8 @@ parcours/
     entries.py        # add/edit/delete logic (implemented)
     draft.py          # what is invalid, missing or doubtful in an entry being written
     suggest.py        # suggested, similar and filled-in values, from existing entries
+    text.py           # comparing texts without case or accents
+    spellings.py      # names written in several ways: finding and unifying them
     glossaries.py     # what to show for names and words: provider category, translations.csv, shipped tables
     additions.py      # new names an entry brings, written with it
     repo.py           # data-repo discovery (implemented)
@@ -3230,8 +3242,8 @@ Checks: keys (missing, badly formed, or used twice ignoring case; a
 two different titles with no `language`), vocab conformance, `translations.csv` completeness against all profile
 section ids, date sanity, required fields non-blank, and, as warnings: a
 word with no translation, an unknown country, rows of `translations.csv`
-whose names a category now provides, two names so alike that one may be a
-misspelling (see Translations), and money amounts whose month has
+whose names a category now provides, a name written in several ways or two names so
+alike that one may be a misspelling (see Translations), and money amounts whose month has
 no exchange rate in `reference/rates.csv`.
 
 **Expected to pass silently almost always** — `add`/`edit` already

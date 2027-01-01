@@ -16,6 +16,7 @@ from ..core.keys import GIVEN, KeySettings, key_after_edit, key_problem, propose
 from ..core.listing import known_list_names, list_cells, list_columns
 from ..core.schema import CategorySchema, FieldSpec
 from ..core.suggest import KnownValues
+from ..core.text import fold
 from .table import render_table, terminal_width
 
 
@@ -318,11 +319,11 @@ def row_label(schema: CategorySchema, row: dict, language: str = "en") -> str:
 
 
 def search_rows(rows: list[dict], search_text: str) -> list[dict]:
-    needle = search_text.lower()
+    needle = fold(search_text)
     return [
         row for row in rows
         if any(
-            needle in str(value).lower()
+            needle in fold(str(value))
             for name, value in row.items() if value and name not in UNSEARCHED_FIELDS
         )
     ]

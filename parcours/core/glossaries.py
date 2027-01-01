@@ -109,13 +109,17 @@ class Glossaries:
         `country` tells namesake cities apart."""
         return (self._found(glossary, value, country) or {}).get(language) or value
 
-    def known_values(self, glossary: str) -> list[str]:
-        """The values an entry can use, as they are best typed."""
+    def own_values(self, glossary: str) -> list[str]:
+        """Those with a row in the data repo."""
         folded = _fold(glossary)
         if folded in self._rows:
             return [row["id"] for row in self._rows[folded].values()][::-1]
-        values = [entry.id for entry in self.translations.all() if _fold(entry.category) == folded and entry.id]
-        if folded == COUNTRY:
+        return [entry.id for entry in self.translations.all() if _fold(entry.category) == folded and entry.id]
+
+    def known_values(self, glossary: str) -> list[str]:
+        """The values an entry can use, as they are best typed."""
+        values = self.own_values(glossary)
+        if self.is_closed(glossary):
             values += dict.fromkeys(row["en"] for row in _countries().values())
         return values
 

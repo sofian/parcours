@@ -416,13 +416,20 @@ def test_the_name_with_a_row_is_the_right_one(tmp_path):
 @pytest.mark.parametrize("shows, labs", [
     # Each has its own row: known to be distinct.
     ("a,Exemple Media Centre,,,\nb,Exemple Media Center,,,\n", "Exemple Media Center,,\nExemple Media Centre,,\n"),
-    # The same row, which matches ignoring case.
-    ("a,EXL,,,\nb,exl,,,\n", "EXL,Example Lab,\n"),
-    # Either language's name of one city.
-    ("a,,,Montreal,Canada\nb,,,Montréal,Canada\n", ""),
 ])
 def test_known_names_are_never_compared(tmp_path, shows, labs):
     assert run_lint(_names_repo(tmp_path, shows, labs=labs)) == []
+
+
+@pytest.mark.parametrize("shows, labs, translations, expected", [
+    ("a,EXL,,,\nb,exl,,,\nc,exl,,,\n", "EXL,Example Lab,\n", "", ("b", "venue", "'exl' is also written 'EXL'")),   # its row's spelling
+    ("a,,,Montreal,Canada\nb,,,Montréal,Canada\nc,,,Montréal,Canada\n", "", "", ("a", "city", "'Montreal' is also written 'Montréal'")),
+    ("a,,jury Member,,\nb,,Jury member,,\n", "", "Jury member,role,Jury member,Membre\n", ("a", "role", "'jury Member' is also written 'Jury member'")),
+])
+def test_one_name_in_two_spellings_is_reported(tmp_path, shows, labs, translations, expected):
+    row_id, field, message = expected
+    assert _found(run_lint(_names_repo(tmp_path, shows, labs=labs, translations=translations))) == [
+        ("shows", row_id, field, f"{message}: `parco unify` makes them one")]
 
 
 def test_a_category_filter_reports_only_its_own_entries(tmp_path):
