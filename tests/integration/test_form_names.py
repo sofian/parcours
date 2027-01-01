@@ -15,7 +15,7 @@ from parcours.core.vocab import load_vocab
 
 from key_fixtures import git
 
-from .test_form import drive, press, screen_text, type_text
+from .test_form import drive, press, screen_text, settle, type_text
 
 SHOWS = """
 name: shows
@@ -102,7 +102,7 @@ def test_a_new_organization_shows_a_hint_and_a_known_one_does_not(repo):
         assert form.note("venue") == "New organization. F3 adds its names" and form.current == "role"
         for known in ("exl", "Galerie Exemple"):   # has a row; used by another entry
             form.control("venue").store(known)
-            await pilot.pause()
+            await settle(pilot)
             assert form.note("venue") == ""
     drive(make(repo), scenario)
 
@@ -224,7 +224,7 @@ def test_clicking_elsewhere_asks_too(repo):
         form.go_to("role")
         await type_text(pilot, "Juror")
         await pilot.click("#field-note")
-        await pilot.pause()
+        await settle(pilot)
         assert panel_of(form)
         await press(pilot, "ctrl+s")
         assert form.current == "note"

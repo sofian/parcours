@@ -86,17 +86,24 @@ def drive(form, scenario, size=(80, 24)):
     """Runs `scenario(form, pilot)` in the open form; returns its result."""
     async def run():
         async with form.run_test(size=size) as pilot:
-            await pilot.pause()
+            await settle(pilot)
             await scenario(form, pilot)
-            await pilot.pause()
+            await settle(pilot)
         return form.return_value
     return asyncio.run(run())
+
+
+async def settle(pilot):
+    """Waits until every message is handled: `pause` alone guesses it from the CPU's use, and can guess too early."""
+    await pilot.pause()
+    while any(node.message_queue_size for node in [pilot.app, pilot.app.screen, *pilot.app.screen.walk_children()]):
+        await pilot.pause()
 
 
 async def press(pilot, *keys):
     for key in keys:
         await pilot.press(key)
-        await pilot.pause()
+        await settle(pilot)
 
 
 async def type_text(pilot, text):
@@ -112,7 +119,7 @@ def screen_text(form):
 
 async def go_to(form, pilot, name):
     form.go_to(name)
-    await pilot.pause()
+    await settle(pilot)
 
 
 # --- Moving -----------------------------------------------------------------
@@ -154,7 +161,7 @@ def test_every_field_can_be_reached_in_a_small_window(repo):
     async def scenario(form, pilot):
         await press(pilot, "end")
         form.show_more()
-        await pilot.pause()
+        await settle(pilot)
         await go_to(form, pilot, "language")
         seen = {}
         for _ in range(30):
@@ -247,7 +254,7 @@ def test_long_text_wraps_and_enter_goes_on(repo):
         await go_to(form, pilot, "comment")
         assert form.control("comment").size.height == 1
         form.control("comment").insert("word " * 30)
-        await pilot.pause()
+        await settle(pilot)
         assert 2 <= form.control("comment").size.height <= 4
         await press(pilot, "enter")
         assert form.current != "comment"
@@ -281,7 +288,7 @@ def test_a_problem_opens_the_collapsed_fields(repo):
         await go_to(form, pilot, "end_date")
         await type_text(pilot, "soon")
         form.show_more(False)
-        await pilot.pause()
+        await settle(pilot)
         await press(pilot, "ctrl+s")
         assert (form.is_shown("end_date"), form.current) == (True, "end_date")
     assert drive(make_form(repo, FILLED), scenario) is None
@@ -530,7 +537,7 @@ def test_removing_people(repo):
         await press(pilot, "backspace")
         assert form.values()["speakers"] == "A, One; B, Two"
         await pilot.click("#field-speakers .item")
-        await pilot.pause()
+        await settle(pilot)
         assert form.values()["speakers"] == "B, Two"
     drive(make_form(repo, {"speakers": "A, One; B, Two; C, Three"}), scenario)
 
@@ -555,7 +562,7 @@ def test_a_pending_name_is_asked_about_after_a_click_elsewhere(repo):
     async def scenario(form, pilot):
         await type_person(form, pilot, "Rosa Sample")
         await pilot.click("#field-city")
-        await pilot.pause()
+        await settle(pilot)
         assert "family name: Sample" in screen_text(form)
         await press(pilot, "enter")
         assert (form.values()["speakers"], form.current) == ("Sample, Rosa", "city")
