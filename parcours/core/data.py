@@ -211,10 +211,11 @@ def _sql_identifier(name: str) -> str:
 
 def _lookup_select(connection, data_dir: Path, inner: str, schemas: dict, schema, computed: list[str]) -> str:
     """`inner`'s rows plus one column per lookup: the target field of the
-    first target row whose stripped `id` equals the stripped `match` value
-    — the same rule as `lookups.lookup_index`. A misconfigured lookup (lint
-    reports it) adds no column; a target that can't be read, or rows with
-    no `match` column, give a NULL one, without affecting other lookups."""
+    first target row whose `id` equals the `match` value, ignoring case and
+    outer spaces, the same rule as `lookups.lookup_index`. A misconfigured
+    lookup (lint reports it) adds no column; a target that can't be read,
+    or rows with no `match` column, give a NULL one, without affecting
+    other lookups."""
     from .lookups import KEY_FIELD, lookup_config_errors
 
     broken = {name for name, _ in lookup_config_errors(schemas, schema, computed)}
@@ -236,11 +237,11 @@ def _lookup_select(connection, data_dir: Path, inner: str, schemas: dict, schema
         columns.append(f"NULLIF({alias}._v, '') AS {name}")
         joins.append(f"""
         LEFT JOIN (
-            SELECT trim({key}) AS _k, {field} AS _v
+            SELECT lower(trim({key})) AS _k, {field} AS _v
             FROM (SELECT *, row_number() OVER () AS _parco_n FROM {target})
             WHERE trim({key}) <> ''
-            QUALIFY row_number() OVER (PARTITION BY trim({key}) ORDER BY _parco_n) = 1
-        ) {alias} ON {alias}._k = trim(_parco_src.{match})""")
+            QUALIFY row_number() OVER (PARTITION BY lower(trim({key})) ORDER BY _parco_n) = 1
+        ) {alias} ON {alias}._k = lower(trim(_parco_src.{match}))""")
     if not columns:
         return inner
     return f"SELECT _parco_src.*, {', '.join(columns)} FROM ({inner}) _parco_src" + "".join(joins)

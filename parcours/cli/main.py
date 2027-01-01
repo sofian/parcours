@@ -1229,10 +1229,12 @@ def _check_exists_once_or_exit(schema: CategorySchema, rows: list[dict], row_id:
         raise typer.Exit(code=1)
 
 
-def _warn_references(data_dir: Path, category: str, old_keys: list[str]) -> None:
-    """Lookups link by text, so renaming an entry leaves them behind."""
+def _warn_references(data_dir: Path, category: str, renames: dict[str, str]) -> None:
+    """Other entries link by text, so renaming an entry leaves them behind."""
     schemas = _load_schemas_or_exit(data_dir)
-    for old in old_keys:
+    for old, new in renames.items():
+        if old.casefold() == new.casefold():
+            continue  # links ignore case
         for name, count in references(data_dir, schemas, category, old).items():
             typer.echo(
                 f"{count} {name} {'entry still refers' if count == 1 else 'entries still refer'} to '{old}'."
@@ -1534,7 +1536,7 @@ def edit(
         )
         _echo_written("Edited", data_dir, category, updated["id"], was_dirty)
         if row["id"] and updated["id"] != row["id"]:
-            _warn_references(data_dir, category, [row["id"]])
+            _warn_references(data_dir, category, {row["id"]: updated["id"]})
         return
 
     taken = [other.get("id") for other in existing_rows if other is not row]
@@ -1556,7 +1558,7 @@ def edit(
         raise typer.Exit(code=1)
     _echo_written("Edited", data_dir, category, updated["id"], was_dirty_before)
     if row["id"] and updated["id"] != row["id"]:
-        _warn_references(data_dir, category, [row["id"]])
+        _warn_references(data_dir, category, {row["id"]: updated["id"]})
 
 
 def _rename_or_exit(data_dir: Path, schema: CategorySchema, renames: dict[str, str]) -> None:
@@ -1586,7 +1588,7 @@ def _rename_or_exit(data_dir: Path, schema: CategorySchema, renames: dict[str, s
     if was_dirty_before:
         done += f" (not committed — {filename} has other pending changes; run 'parco commit' when ready)"
     typer.echo(f"{done}.")
-    _warn_references(data_dir, schema.name, list(renames))
+    _warn_references(data_dir, schema.name, renames)
 
 
 def _choose_renames(category: str, renames: dict[str, str]) -> tuple[dict[str, str], bool]:
