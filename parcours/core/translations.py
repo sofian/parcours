@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .entries import git_commit, is_file_dirty, write_all_rows
 
-_FIELDNAMES = ["id", "category", "en", "fr"]
+TRANSLATION_FIELDS = ["id", "category", "en", "fr"]
 
 
 @dataclass
@@ -116,7 +116,7 @@ def add_translation(data_dir: Path, category: str, id_: str, en: str, fr: str) -
     new_entry = TranslationEntry(id=id_, category=category, en=en, fr=fr)
     rows = [_entry_row(e) for e in table.all()] + [_entry_row(new_entry)]
     was_already_dirty = is_file_dirty(data_dir, "entries/translations.csv")
-    write_all_rows(translations_csv_path(data_dir), _FIELDNAMES, rows)
+    write_all_rows(translations_csv_path(data_dir), TRANSLATION_FIELDS, rows)
     git_commit(data_dir, "entries/translations.csv", f"Added translation {category}:{id_}", was_already_dirty)
     return new_entry
 
@@ -135,7 +135,7 @@ def edit_translation(data_dir: Path, category: str, id_: str, en: str, fr: str) 
         for e in table.all()
     ]
     was_already_dirty = is_file_dirty(data_dir, "entries/translations.csv")
-    write_all_rows(translations_csv_path(data_dir), _FIELDNAMES, rows)
+    write_all_rows(translations_csv_path(data_dir), TRANSLATION_FIELDS, rows)
     git_commit(data_dir, "entries/translations.csv", f"Edited translation {category}:{id_}", was_already_dirty)
     return updated
 
@@ -147,5 +147,5 @@ def delete_translation(data_dir: Path, category: str, id_: str) -> None:
 
     rows = [_entry_row(e) for e in table.all() if not _matches(e, category, id_)]
     was_already_dirty = is_file_dirty(data_dir, "entries/translations.csv")
-    write_all_rows(translations_csv_path(data_dir), _FIELDNAMES, rows)
+    write_all_rows(translations_csv_path(data_dir), TRANSLATION_FIELDS, rows)
     git_commit(data_dir, "entries/translations.csv", f"Deleted translation {category}:{id_}", was_already_dirty)

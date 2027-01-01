@@ -59,7 +59,7 @@ def test_add_entry_creates_csv_with_header_and_generated_id(tmp_path, monkeypatc
     content = (tmp_path / "entries" / "widgets.csv").read_text(encoding="utf-8")
     assert content.splitlines()[0] == "id,title_en,status"
     assert row["id"] in content
-    assert calls == [(tmp_path, "entries/widgets.csv", f"Added widgets entry {row['id']}", False)]
+    assert calls == [(tmp_path, ["entries/widgets.csv"], f"Added widgets entry {row['id']}", False)]
 
 
 def test_add_entry_appends_to_existing_csv(tmp_path, monkeypatch):
@@ -90,7 +90,7 @@ def test_edit_entry_updates_matching_row_and_keeps_others(tmp_path, monkeypatch)
     lines = (tmp_path / "entries" / "widgets.csv").read_text(encoding="utf-8").splitlines()
     assert "First (revised)" in lines[1]
     assert "Second" in lines[2]
-    assert calls == [(tmp_path, "entries/widgets.csv", "Edited widgets entry abc123", False)]
+    assert calls == [(tmp_path, ["entries/widgets.csv"], "Edited widgets entry abc123", False)]
 
 
 def test_edit_entry_raises_for_unknown_id(tmp_path, monkeypatch):
