@@ -235,3 +235,4 @@ pi,grant_role,Principal investigator,Chercheur·e principal·e
 co-pi,grant_role,Co-investigator,Cochercheur·e
 co-applicant,grant_role,Co-applicant,Cocandidat·e
 collaborator,grant_role,Collaborator,Collaborateur·ice
+moderated_by,label,Moderated by,Modération :

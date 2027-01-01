@@ -5,17 +5,28 @@ key:                               # tried in order; the next one when the key i
   - "{organization:2}-{description|activity_type:2}-{start_date:month}"
 fields:
   - {name: id,                 generated: true}
-  - {name: weight,             type: int}                                    # optional; higher = appears earlier, refines/overrides date-based ordering
-  - {name: activity_type,      required: true, vocab: outreach_activity_type} # community-engagement / consulting-for-industry / ...
-  - {name: target_stakeholder, vocab: outreach_stakeholder}                   # general-public / industry / ...
-  - {name: organization,       required: true, glossary: organization}  # free text — "Group/Organization/Business Serviced"
-  - {name: role, glossary: role}                                              # free text
-  - {name: start_date,         type: date, precision: month, required: true}
-  - {name: end_date,           type: date, precision: month}                 # blank = ongoing
-  - {name: description_en}
-  - {name: description_fr}                                                   # free-form; unused in the reference export, kept for reuse
-  - {name: url}                                                              # References / Citations / Web Sites
-  - {name: comment,      type: text}                               # notes for whoever enters the data; never on a CV by default, skipped by --search
+  - {name: weight, type: int, collapsed: true,
+     help: "Optional number: higher ones appear earlier on a CV, before the order by date."}
+  - {name: activity_type, required: true, vocab: outreach_activity_type,
+     help: "What kind of activity it was."}
+  - {name: target_stakeholder, vocab: outreach_stakeholder,
+     help: "Who it was for."}
+  - {name: organization, required: true, glossary: organization,
+     help: "The group, organization or business you did it with."}
+  - {name: role, glossary: role,
+     help: "Your part in it, e.g. Speaker."}
+  - {name: start_date, type: date, precision: month, required: true,
+     help: "When it began."}
+  - {name: end_date, type: date, precision: month,
+     help: "When it ended. Blank while it is ongoing."}
+  - {name: description_en,
+     help: "In English, a sentence or two."}
+  - {name: description_fr,
+     help: "In French, a sentence or two."}
+  - {name: url, collapsed: true,
+     help: "A web page about it."}
+  - {name: comment, type: text, collapsed: true,
+     help: "Notes to yourself. Never on a CV by default, and skipped by `--search`."}
 list_fields: [organization, role, activity_type, start_date, end_date]   # default `parco list` columns, in order (id is always first)
 dedup:
   - when: [{fuzzy: organization}, {overlap: [start_date, end_date]}]

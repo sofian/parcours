@@ -10,7 +10,7 @@ import typer
 
 from ..core.describe import UNSEARCHED_FIELDS
 from ..core.dates import InvalidDateError, date_format_hint, date_input_problem, parse_partial_date
-from ..core.keys import GIVEN, KeySettings, key_after_edit, key_problem, propose_key, unresolved_language
+from ..core.keys import GIVEN, KeySettings, key_after_edit, key_problem, propose_key
 from ..core.listing import known_list_names, list_cells, list_columns
 from ..core.schema import CategorySchema, FieldSpec
 from .table import render_table, terminal_width
@@ -158,12 +158,10 @@ def collect_field_values(
             values[field.name] = ""
             continue
 
-        # The original language only matters when two titles could disagree.
-        current = prefill.get(field.name) or ""
-        if field.language_of and (not current or current in vocab.get(field.vocab, [])):
-            if not unresolved_language(schema, {**prefill, **values, field.name: ""}):
-                values[field.name] = current
-                continue
+        # Blank means the language of the only title, or the repo's default.
+        if field.language_of and not prefill.get(field.name):
+            values[field.name] = ""
+            continue
 
         values[field.name] = _ask_field(
             field, vocab, prefill.get(field.name), required=field.is_required({**prefill, **values})

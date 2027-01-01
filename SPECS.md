@@ -128,7 +128,7 @@ schema may also name a custom handler by dotted import path
 - **A handler owns:** extra field validation beyond required/vocab checks,
   dedup matchers (the `generic` handler reads the declarative `dedup:`
   rules from the schema; `publications` implements DOI/citekey + fuzzy
-  matching itself), defaults for the wizard, and the mapping to
+  matching itself), defaults for data entry, and the mapping to
   view/RenderCV entry fields.
 - **Optional capabilities:** a handler may expose extra operations.
   `parco list --format citation` and `parco refresh zotero` operate on
@@ -153,7 +153,7 @@ schema may also name a custom handler by dotted import path
   field (never a CSV column): an unmapped CSL type passes through as-is
   (lint flags it), an unresolved citekey yields no value.
 - **Interface stays interface-free:** handlers live in the core layer, so
-  they never prompt or print. They describe the fields the wizard should
+  they never prompt or print. They describe the fields data entry should
   ask about, return structured validation and dedup results, and raise
   typed exceptions. The CLI does all asking.
 - **Required fields are per-field schema config**, not handler code —
@@ -171,7 +171,7 @@ is `Citable`):
 ```python
 class CategoryHandler:                        # generic behavior by default
     def __init__(self, schema, context): ...   # context: data dir + schema `options:`
-    def field_specs(self, entry=None): ...     # what the wizard should ask; edit pre-fills
+    def field_specs(self, entry=None): ...     # what add/edit should ask
     def validate(self, entry): ...             # -> list[LintIssue]
     def find_matches(self, entry, existing):   # -> list[Match(kind=duplicate|related, ...)]
     def view_rows(self, view, rows): ...       # -> rows mapped to RenderCV entry fields
@@ -188,15 +188,15 @@ One file per category at `categories/<name>.yaml` in the data repo.
 Field keys: `name`, `type` (`string` default, `int`, `number`, `bool`,
 `text`, `date`, `person_list`), `required`, `vocab`, `default`,
 `generated`, `precision` (`date` fields only), `glossary`,
-`required_unless`, `language_of` (see below). Beside `fields`, `key` and
+`required_unless`, `language_of`, `help`, `collapsed`, `suggest`,
+`fill_from` (see below). Beside `fields`, `key` and
 `key_rename` say how `id` is built (see Keys). `date` fields always
 hold ISO partial dates (`2024`, `2024-09`, `2024-09-30`) — `precision`
 sets the **minimum** acceptable granularity (`year`, `month`, or
 `day`), never a maximum: a field declared `precision: year` still
 accepts a full `2024-09-30` if you happen to know it, it just doesn't
-require one. The wizard asks for a date at the field's minimum
-granularity and offers to go more precise (year → month → day) rather
-than demanding a fixed format, since real recall is uneven — some
+require one. `add` and `edit` accept anything from that minimum up to the
+day rather than demanding a fixed format, since real recall is uneven — some
 dates you'll remember to the day, most only to the year.
 Wherever a full date is needed (range overlap, currency conversion), a
 partial date is read as the widest span it covers: a *start* date's
@@ -205,7 +205,7 @@ last (`2010-03`–`2010-03` → 2010-03-01 to 2010-03-31; `2011`–`2011` →
 2011-01-01 to 2011-12-31; `2024-02` as an end → 2024-02-29). The CSV
 keeps what you entered; the full date is only inferred when read
 (`core/dates.py`'s `inferred_start`/`inferred_end`).
-Every date prompt (wizard, `lint --fix-interactive`) shows the accepted
+Every date question (`--plain`, `lint --fix-interactive`) shows the accepted
 shapes for that field's floor — e.g. `start_date (YYYY-MM or
 YYYY-MM-DD)` — pre-fills today at that precision, and rejects a malformed
 (`06-09-18`), impossible (`2018-13`) or too-imprecise answer on the spot
@@ -222,19 +222,18 @@ build time: `2013-09`–`2013` is flagged, since `2013` renders as
 `person_list` fields always hold `"Last, First; Last, First"` —
 semicolon-separated people, each `Last, First`, or a single name with
 no comma for someone who goes by one name (a stage name such as
-`MC Dousey`; it is displayed as is). The cost: a full name typed
-without its comma (`Jane Smith`) passes as a one-name person, so lint
-can't catch it (`core/names.py`'s
-`parse_person_list`, mirroring `core/dates.py`'s pattern for `date`
-exactly: `parco lint` flags a malformed entry, but the wizard doesn't
-validate at entry time, same as dates). It exists so a future
+`MC Dousey`) or whose family name comes first; it is displayed as is. The
+cost: a full name typed without its comma (`Jane Smith`) passes as a
+one-name person, so lint can't catch it. The entry form therefore asks
+about a new name without a comma (`core/names.py`'s `name_options`;
+`parse_person_list` reads the field, and lint flags a malformed one). It exists so a future
 citation-formatting step can sort people by last name and join them
 correctly (e.g. "and" for co-authors, "in collaboration with" for
 named collaborators) instead of just displaying whatever string was
 typed — that joining/sorting logic isn't built yet, only the typed,
 validated field shape is. Used by `artworks.co_authors`/
-`.collaborators`, `grants.co_investigators`, and
-`presentations.co_presenters` — apply it to any other free-text
+`.collaborators`, `grants.co_investigators`, `events.co_organizers`, and
+`presentations.moderators`/`.co_presenters` — apply it to any other free-text
 "list of names" field the same way.
 
 **Dedup rules** (used by the `generic` handler): each rule is a list of
@@ -287,7 +286,7 @@ value — e.g. `artworks.date` is `required: true, required_unless:
 year yet, while a finished work without one is still a lint error. An
 explicit status was chosen over "a blank date means in progress" so that
 an in-progress work stays distinguishable from a forgotten date. A value
-that *is* given is still validated normally. The wizard applies the same
+that *is* given is still validated normally. Data entry applies the same
 rule, so a field becomes skippable once an earlier answer meets the
 condition (declare the condition field first).
 
@@ -295,7 +294,7 @@ condition (declare the condition field first).
 same way as `required_unless`, for a field that doesn't apply at all
 when the condition holds — e.g. `positions.position_status` is
 `skip_when: {type: affiliation}`, since a membership has no
-full-time/part-time status. The wizard doesn't ask for the field and
+full-time/part-time status. Data entry leaves the field out and
 clears any old value (declare the condition field first), and `lint`
 flags a value that's there anyway, such as one typed into the CSV by
 hand. `required_unless` differs in that the field can still be filled.
@@ -322,7 +321,28 @@ dated ones.
 note for whoever enters the data. No starter view shows it, though a view
 can name `{comment}` like any other field. `--search` skips it, while
 `parco query` reads it like any column (`WHERE comment ILIKE '%...%'`).
-The wizard asks for it last, after `weight`, and lint never checks it.
+Lint never checks it.
+
+**`help`, `collapsed`, `suggest`, `fill_from`** say how a field is entered,
+and change nothing in the data:
+
+```yaml
+- {name: series, suggest: true, fill_from: event,
+   help: "The recurring event, e.g. ISEA. For grouping; not shown on a CV."}
+- {name: country, glossary: country, fill_from: city}
+- {name: url, collapsed: true}
+```
+
+| Key | Meaning |
+|---|---|
+| `help: <text>` | What the field is for: shown by `F2` in the form and by `parco schema` |
+| `collapsed: true` | Under "More fields" in the form |
+| `suggest: true` | Suggest the values this field already has |
+| `fill_from: <field>` | When blank, filled from past entries with the same `<field>`; a base name (`event`) stands for a bilingual pair |
+
+The starter schemas have a `help` on every field; the listings below leave
+these four keys out. What is collapsed is a choice written in the schema,
+starting from what is rarely filled; nothing is computed.
 
 **`titles_in: <category>`**: the field holds titles from another
 category, `;`-separated (exhibitions' `artworks`). Lint warns, never
@@ -331,8 +351,8 @@ there (or a language variant such as `title_en`), ignoring case.
 
 **`language_of: <field>`**: the field (`language`, on presentations,
 exhibitions, curatorship, artworks, events and grants) says which
-language the entry's title was first written in. It matters only when
-the row holds two different titles; see Keys.
+language the entry's title was first written in. Blank means the language
+of the only title filled, otherwise the default in `parco.yaml`; see Keys.
 
 **`lookups:`** (schema-level, beside `fields` and `dedup`): read-only
 columns taken from another category's row by its `id`.
@@ -353,7 +373,7 @@ reports a lookup naming an unknown table, a target with no `id` field
 or an unknown target field as an error. `name` must not clash with a
 field and `match` must be one. Lookups are one hop: the target `field`
 is a stored field. Declared apart from `fields` because nothing about a
-lookup is typed in the wizard or written to the CSV.
+lookup is entered or written to the CSV.
 
 ### Keys
 
@@ -404,15 +424,15 @@ starts at a colon or at a dash with spaces around it.
 **A key already taken**: the templates of a list are tried in order, then
 `-b`, `-c`… is added to the last one. The existing entry keeps its key.
 
-**Language**: bilingual fields resolve in the row's `language`, else
-`keys.language`, and fall back to the other language when blank.
+**Language**: bilingual fields resolve in the row's `language`, else the
+language of its only title, else `keys.language`, and fall back to the other language when blank.
 
 **Renaming**: keys follow corrections by default. A key is *automatic*
 when the category's templates give it for the row as it was before the
 edit, letter suffix included; any other key was chosen by someone and is
 left alone, so no extra column is needed. When an edit makes an automatic
-key outdated, the wizard offers the new key (Enter), the current one, or
-another. A key kept this way no longer matches its templates, so it
+key outdated, saving offers the new key or the current one (another can be
+typed). A key kept this way no longer matches its templates, so it
 counts as chosen from then on. `keys.rename: manual`, or a category's own
 `key_rename: auto|manual`, changes the default; `given` keys never
 follow.
@@ -724,7 +744,7 @@ fields:
   import note naming the citekey to check — a real export had 4 of 9
   conference papers marked both, all ordinary refereed papers. Both No →
   blank plus a note. A lone No, or nothing, stays blank silently.
-- **Wizard:** `add publication` lists exported items not yet in the CSV
+- **Data entry (planned):** `add publication` lists exported items not yet in the CSV
   for you to pick, then asks for status, selection and the flags. It never asks you
   to type a title.
 
@@ -1058,6 +1078,7 @@ fields:
   - {name: end_date,  type: date, precision: year}                     # multi-day events only; blank = a single day
   - {name: description_en}
   - {name: description_fr}
+  - {name: moderators,      type: person_list}                            # who moderated the session; "Moderated by ..." on a CV
   - {name: co_presenters,   type: person_list}                            # "Last, First; Last, First"
   - {name: url}
 require_one_of:
@@ -1103,6 +1124,10 @@ dedup:
   `series` too, for an organized event that's an edition of a recurring
   one. CCV has a single "Conference / Event Name", so import fills
   `event` and leaves the other two blank.
+- **`moderators`** names who moderated the session. The starter view gives
+  it a line of its own, `"[[{label_moderated_by} {moderators_display}.]]"`,
+  with the `moderated_by` label from `translations.csv`. If you moderated,
+  that is your `role`.
 - `title` follows the artworks pattern: CCV's single `Presentation
   Title` splits to `title_en`/`title_fr`, import fills the matching side
   and leaves the other blank. Unlike artworks, a title isn't required at
@@ -1757,13 +1782,13 @@ job-application/academic).
 Amounts can be converted to a reporting currency, mainly for statistics.
 
 - **Config:** `parco.yaml` has `currency: {default: CAD, report: CAD}`.
-  `default` pre-fills the wizard's `currency` field; `report` is the
+  `default` is the `currency` field's default value; `report` is the
   currency statistics convert into. Both are configurable.
 - **Rates are reference data, not a category:** a tracked
   `reference/rates.csv` in the data repo (`month, from, to, rate`) —
   grouped under `reference/` alongside other external-tool data the
   software consults but doesn't own as a category (e.g. a citation
-  export, see "publications"). No wizard, no dedup.
+  export, see "publications"). No data entry, no dedup.
 - **Source:** the ECB's published historical euro reference-rate file
   (42 currencies against the euro, since 1999). `parco` downloads it,
   averages the daily rates per month, and writes monthly rows to
@@ -2456,7 +2481,7 @@ clients that call into it.
   results, or raise typed exceptions (e.g. `DuplicateCandidates(matches=[...])`
   rather than printing a warning and prompting).
 - **All prompting/confirmation/output formatting lives in the interface
-  layer.** The wizard's step-by-step prompts, the duplicate-match picker,
+  layer.** The entry form, the step-by-step prompts, the duplicate-match picker,
   the "Sync anyway? [y/N]" confirmation — all CLI-only. A future web API
   would return the same structured data (e.g. duplicate candidates as
   JSON) and let its own frontend decide how to ask the equivalent
@@ -2478,6 +2503,8 @@ parcours/
     validation.py     # common field validation (implemented)
     lint.py           # returns a list of LintIssue objects (implemented)
     entries.py        # add/edit/delete logic (implemented)
+    draft.py          # what is invalid, missing or doubtful in an entry being written
+    suggest.py        # suggested, similar and filled-in values, from existing entries
     repo.py           # data-repo discovery (implemented)
     handlers/         # per-category behavior: generic.py, publications.py (implemented)
     identity.py       # identity.yaml + variant resolution (planned, build)
@@ -2488,7 +2515,9 @@ parcours/
     sync.py           # git operations, remote reconciliation
   cli/
     main.py       # Typer app — thin, owns all prompts/printing (implemented)
-    wizard.py     # field-collection loop, search/pick, confirm+dedup (implemented)
+    form.py       # the full-screen form of add/edit (Textual, loaded only when it opens)
+    form_widgets.py  # its fields: text with suggestions, lists of values, choices
+    wizard.py     # plain questions (--plain, init, lint), search/pick, confirm+dedup
   web/            # future: FastAPI wrapping the same core functions
   gui/            # future: same core functions, different frontend
 ```
@@ -2889,10 +2918,10 @@ be pure duplication.
   error ("no date field to filter on"), the same way an unknown
   `--order-by` field already does.
 
-### Data entry (wizard-first, not flag-required)
+### Data entry (form first, not flag-required)
 ```
-parco add <category>                       # interactive wizard, one field at a time
-parco add <category> --field value ...     # flags pre-fill wizard defaults, don't replace it
+parco add <category>                       # full-screen form; --plain asks one question at a time
+parco add <category> --field value ...     # flags fill the form in advance, don't replace it
 parco edit <category> --search "<text>"    # substring search, pick from numbered matches
 parco rename <category> <old> <new>        # change one key (see Keys, under Category schemas)
 parco rename <category>|--all --auto       # bring outdated keys in line with their templates
@@ -2904,7 +2933,7 @@ parco list <category> --format citation [--style apa|chicago-author-date|mla|<pa
 parco list <category> --format text|markdown [--view <view>] [--lang en|fr]
 parco list <category> [filtering options — see Filtering, above: --search/--filter/--after/--before]
 ```
-`list` is purely read-only — no wizard, no confirm, no write — and shares
+`list` is purely read-only and shares
 `edit`/`delete`'s substring search. Its default `--format table` prints a
 column-aligned table (the same layout as `parco query`) whose columns
 are the schema's `list_fields` (see Category schemas); `--fields a,b,c`
@@ -2970,42 +2999,68 @@ citation instead (style from `--style`, else `parco.yaml`'s
 `--lang` defaults to `parco.yaml`'s optional `language` key, else `en`.
 `--view`/`--lang` with any other format exit with an error.
 
-Wizard behavior:
-- Walks the schema's fields in declared order. The key comes last, just
-  before the review screen, filled with the proposed one (`--id` pre-fills
-  another); for a `key: given` category it comes first, with no default on
-  `add`. A category without `key:` gets no key prompt. A `language_of`
-  field is asked only when the entry has two different titles. `weight` is the one exception: every schema conventionally
-  declares it right after `id` (for CSV column layout, so it's easy to
-  spot in a spreadsheet), but that's not a sensible prompting order —
-  the wizard always asks about it last, regardless of its declared
-  position. `comment` follows it.
-- `[skip]` on optional fields. A `require_one_of` group is asked
-  field-by-field with `[skip]` allowed on each individually, but
-  re-prompts the group if every field in it ends up blank (the schema
-  requires at least one).
-- Numbered choices for any `vocab.yaml`-constrained field (no free typing
-  of controlled values).
-- Sensible defaults shown inline in the prompt (e.g. a date field hints
-  the current year) — a CLI-layer convenience, not a new schema or
-  handler concept.
-- `--field value` flags pre-fill answers; the wizard still *prompts* for
-  every field (never skipping a prompt outright), showing the flag's
-  value as that field's default so pressing Enter accepts it — flags
-  supply defaults, they don't bypass the wizard.
-- A date field's "current year" hint (above) is a default only when the
-  field is required — an optional date field with no existing value
-  keeps a blank default, so pressing Enter genuinely skips it rather
-  than silently filling in the current year.
-- **Confirm-before-write screen** showing every field about to be
-  written, `[y/N]` to proceed.
-- **Duplicate check runs after confirmation, before the actual write**
-  (see below) — soft warning, never a hard block; user always retains
-  "these are different, add anyway."
-- On confirm (and past any duplicate warning), the row is written and
-  the write is auto-committed to the data repo (see Auto-commit, below).
-- Same wizard code path serves both `add` and `edit` (edit pre-fills
-  current values, sourced by search — see below).
+**The form** (`cli/form.py`, built with Textual) is what `add` and `edit`
+open on a terminal. Every field is on one screen, in the schema's order.
+
+- `↑`/`↓` and `Tab` change fields, `Enter` goes to the next one, `F2` shows
+  or hides help on the current field, `Ctrl+S` saves, `Esc` cancels (and
+  asks first if something was typed).
+- **More fields**: fields marked `collapsed: true`, and a generated key,
+  sit in a closed box at the end. It opens by itself when one of those
+  fields has a value or a problem.
+- **Suggestions** come from what is already entered (`core/suggest.py`). None
+  is ever selected in advance, so `Enter` keeps what was typed. Fields
+  sharing a `glossary:` share their values across categories, all
+  `person_list` fields share one list of people, `titles_in:` suggests that
+  category's titles, and other fields suggest their own past values with
+  `suggest: true`. Leaving a field with an unknown value close to a known
+  one says so ("New name. Similar: ..."); values that differ only by their
+  digits are not reported.
+- **Lists** (`person_list`, `titles_in`) hold one item at a time: `Enter`
+  adds what is typed, `Backspace` on an empty line removes the last one. A
+  new name written without a comma is asked about once: which part is the
+  family name, or keep it as written.
+- **Filling**: a blank `fill_from:` field takes the value past entries of
+  the category have for the same source, ignoring digits, when they all
+  agree. It follows its source until the user changes it. Opening an old
+  entry fills nothing.
+- **The key** shows at the top and follows the values until someone types
+  one under "More fields"; clearing it makes it follow again. For a `key:
+  given` category it is the first field. When an edit makes an automatic
+  key outdated, saving offers the new key or the current one.
+- **Problems**: an invalid value is shown under its field when leaving it.
+  Missing required fields show on saving; the entry can then be **saved
+  incomplete** after one question, and `parco lint` reports it until it is
+  completed. An invalid value or an unusable key does block saving.
+- **Duplicates** are looked for while typing and named with their key and
+  title. Saving asks once about a `duplicate`; `related` only informs.
+- The row is written while the form is still open, so what was typed is
+  not lost if the CSV can't be written, the key was taken meanwhile, or
+  the edited row was changed by another program.
+
+`--field value` flags fill the form in advance, and `--id` the key.
+
+**Plain questions** (`cli/wizard.py`): `--plain` asks one question at a time
+instead, as `add` and `edit` do by themselves when input or output is not
+a terminal, or when `TERM` is `dumb`. `init` and `lint --fix-interactive`
+always use them.
+
+- Fields come in declared order, then `weight`, `comment` and the key (first
+  for a `key: given` category, with no default on `add`). A category without
+  `key:` gets no key prompt. A `language_of` field is asked only when a flag
+  or the edited entry already has a value.
+- `[skip]` on optional fields. A `require_one_of` group is asked again if
+  every field in it ends up blank.
+- Numbered choices for `vocab.yaml` fields.
+- Flags and current values are the defaults: every question is still asked,
+  and Enter accepts. A required date defaults to today at its precision; an
+  optional one stays blank.
+- A review screen shows every field before writing (`[y/N]`), then possible
+  duplicates are shown, never blocking.
+
+Both write through the same `core/entries.py` functions, which commit each
+write to the data repo (see Auto-commit, below). Columns the schema doesn't
+have are kept in the CSV, after the others.
 
 ### Finding a row to edit or delete (substring search, picked from a table)
 `--search "<text>"` matches case-insensitively as a substring against
@@ -3015,7 +3070,7 @@ Matches are shown as a numbered table with the same columns as `parco
 list` (the schema's `list_fields`, minus derived fields, which pickers
 don't compute, and any unknown names, so a bad `list_fields` never
 blocks editing). The user
-picks a number; `edit` re-enters the wizard pre-filled with that row's
+picks a number; `edit` opens the form filled with that row's
 values, `delete` asks one confirmation and removes the row.
 
 ### Duplicate detection (per-category matching, not generic)
@@ -3126,7 +3181,7 @@ actual export). Always runs the same full parse → map → dedup pipeline;
 **Flow:**
 1. Parse the export, map every record it recognizes to a category row,
    and run it through that category's dedup rules (same per-category
-   matcher rules as `refresh` and the wizard — see Duplicate detection).
+   matcher rules as `refresh` and data entry — see Duplicate detection).
 2. Print a per-category report: counts imported, records flagged for
    manual review (with why), and records skipped for having no category
    mapping at all.
@@ -3293,11 +3348,10 @@ all drafted, cross-checked against a real CCV export and the user's own
 LaTeX CV. The foundation layer is implemented (see Code architecture):
 schema/vocab/translations loading, ISO partial dates, common field validation,
 the handler architecture (`GenericHandler`, `PublicationsHandler`),
-DuckDB-backed CSV access, and `parco lint`. The `add`/`edit`/`delete`
-wizard is also implemented (see CLI's "Data entry"): field-by-field
-prompting with vocab numbered-choice and `require_one_of` handling,
-substring search + numbered pick for `edit`/`delete`, the
-confirm-before-write + duplicate-check screen, and per-write git
+DuckDB-backed CSV access, and `parco lint`. `add`/`edit`/`delete` are also
+implemented (see CLI's "Data entry"): the entry form and its plain
+questions (`--plain`), substring search + numbered pick for
+`edit`/`delete`, duplicate checks, and per-write git
 auto-commit (`core/entries.py`). `parco list --order-by`/`--desc` and
 `parco translation add/edit/delete/list` (managing `translations.csv`)
 are implemented too, along with a `glossary: <category>` field marker
@@ -3378,7 +3432,7 @@ up in whichever future plan next touches the area:
   Not reachable via normal use (requires a hand-corrupted schema file).
   Worth a documented, uniform loader contract — and extending
   `_load_schema_or_exit` to catch the same exceptions — before the next
-  loader or wizard command is added.
+  loader or data entry command is added.
 - `DedupRule.outcome` (from a schema's `dedup: - when: ... as: ...`) is
   not validated against `{"duplicate", "related"}` at load time — a typo
   (`as: duplicat`) silently produces a `Match.kind` the duplicate-picker
@@ -3399,7 +3453,7 @@ up in whichever future plan next touches the area:
   (`\r\r\n` line ends); seen in review, not reproduced.
 - ~~No `.github/workflows/` CI exists yet~~ — see Testing & CI
   (resolved).
-- The wizard's dedup-warning screen prints the matched rule's raw Python
+- With `--plain`, the dedup-warning screen prints the matched rule's raw Python
   `repr` (e.g. `Matched dedup rule [{'fuzzy': 'title_en'}]`) plus the
   existing row's bare id, with no summary of what that existing entry
   actually is — `_row_summary` (already used by the search/pick screen)
@@ -3408,7 +3462,7 @@ up in whichever future plan next touches the area:
 - `confirm_and_check_duplicates`'s second confirmation always reads
   "Add anyway?", including during `edit` (where nothing is being
   "added") — should read differently depending on the calling command.
-- `pick_row` re-prompting: every other prompt in the wizard (vocab
+- `pick_row` re-prompting: every other plain question (vocab
   choices, required fields) re-asks on invalid input; `pick_row` aborts
   the whole `edit`/`delete` command on one mistyped number instead of
   re-prompting — an inconsistency within the same tool, not a crash.
@@ -3445,6 +3499,6 @@ up in whichever future plan next touches the area:
    by `templating.resolve_field` — with `en`/`fr` hardcoded. A cleaner
    model would declare them (`{name: title, translatable: true}`),
    expand them to one column per language taken from `parco.yaml`, and
-   give lint and the wizard a real answer to "is this field bilingual?".
-   It touches every schema, the CSV columns, import, the wizard and
+   give lint and data entry a real answer to "is this field bilingual?".
+   It touches every schema, the CSV columns, import, data entry and
    views, so it needs its own design.

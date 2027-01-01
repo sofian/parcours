@@ -872,7 +872,8 @@ def write_import(data_dir: Path, report: ImportReport) -> list[str]:
         schema = schemas[mapped.category]
         rows = load_category_rows(data_dir, mapped.category)
         row_id = mapped.fields.get("id") or new_id(data_dir, schema, mapped.fields, {row.get("id") for row in rows})
-        rows.append({**mapped.fields, "id": row_id})
+        fields = {name: value for name, value in mapped.fields.items() if schema.get_field(name)}
+        rows.append({**fields, "id": row_id})
         csv_path = category_csv_path(data_dir, mapped.category)
         write_all_rows(csv_path, schema.field_names(), rows)
         touched.add(csv_path.relative_to(data_dir).as_posix())

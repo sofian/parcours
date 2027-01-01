@@ -1450,3 +1450,18 @@ def test_import_flags_records_whose_key_must_be_typed(tmp_path):
     assert report.to_write == []
     assert report.flagged[0].ccv_label == "Degrees"
     assert "education" in report.flagged[0].reason and "typed" in report.flagged[0].reason
+
+
+def test_write_import_adds_no_column_the_schema_does_not_have(tmp_path):
+    from parcours.core.import_ccv import ImportReport, MappedRow, write_import
+
+    (tmp_path / "parco.yaml").write_text("{}\n", encoding="utf-8")
+    (tmp_path / "categories").mkdir()
+    (tmp_path / "categories" / "tools.yaml").write_text(
+        "name: tools\nfields:\n  - {name: id, generated: true}\n  - {name: name}\n", encoding="utf-8")
+    (tmp_path / "entries").mkdir()
+    (tmp_path / "entries" / "tools.csv").write_text("id,name,shelf\nt1,Drill,A3\n", encoding="utf-8")
+    report = ImportReport()
+    report.to_write.append(MappedRow(category="tools", fields={"id": "t2", "name": "Saw", "maker": "X"}, ccv_label="Saw"))
+    write_import(tmp_path, report)
+    assert (tmp_path / "entries" / "tools.csv").read_text(encoding="utf-8") == "id,name,shelf\nt1,Drill,A3\nt2,Saw,\n"

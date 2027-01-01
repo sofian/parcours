@@ -132,7 +132,7 @@ def test_add_missing_vocab_file_reports_config_error(tmp_path, monkeypatch):
     assert "Config error" in result.stdout
 
 
-# --- Readable keys: the prompts are title_en, title_fr, [language], venue, date, id, review.
+# --- Readable keys: the prompts are title_en, title_fr, venue, date, id, review.
 
 def test_add_proposes_a_key_and_enter_accepts_it(tmp_path, monkeypatch):
     repo = key_repo(tmp_path, monkeypatch)
@@ -168,12 +168,12 @@ def test_add_asks_a_given_key_first_without_default(tmp_path, monkeypatch):
     assert rows_of(repo, "press") == ["exemple2024,A note"]
 
 
-def test_add_asks_the_language_only_for_two_different_titles(tmp_path, monkeypatch):
+def test_add_asks_the_language_only_when_given_one(tmp_path, monkeypatch):
     repo = key_repo(tmp_path, monkeypatch)
-    result = runner.invoke(app, ["add", "shows"], input="Void\nVide\n2\nOboro\n2009\n\ny\n")
+    result = runner.invoke(app, ["add", "shows", "--language", "fr"], input="Void\nVide\n\nOboro\n2009\n\ny\n")
     assert result.exit_code == 0, result.stdout
     assert rows_of(repo, "shows") == ["vide-2009,Void,Vide,fr,Oboro,2009"]
-    result = runner.invoke(app, ["add", "shows"], input="Void\nVoid\nOboro\n2010\n\ny\n")
+    result = runner.invoke(app, ["add", "shows"], input="Void\nVide\nOboro\n2010\n\ny\n")
     assert result.exit_code == 0, result.stdout
     assert "language:\n" not in result.stdout.split("Review:")[0]
 

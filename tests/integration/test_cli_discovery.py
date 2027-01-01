@@ -250,3 +250,21 @@ def test_complete_filter_offers_derived_fields_and_their_values(tmp_path, monkey
 def test_complete_field_offers_derived_fields_for_order_by(tmp_path, monkeypatch):
     monkeypatch.chdir(_setup_data_repo(tmp_path))
     assert complete_field(_ctx("publications"), "ty") == ["type"]
+
+
+def test_schema_shows_the_help_of_each_field(tmp_path, monkeypatch):
+    repo = _setup_data_repo(tmp_path)
+    (repo / "categories" / "widgets.yaml").write_text("""
+name: widgets
+fields:
+  - {name: id, generated: true}
+  - {name: status, help: What stage it is at.}
+""", encoding="utf-8")
+    monkeypatch.chdir(repo)
+
+    result = runner.invoke(app, ["schema", "widgets"])
+    assert result.exit_code == 0, result.stdout
+    assert "status: What stage it is at." in [line.strip() for line in result.stdout.splitlines()]
+
+    fields = json.loads(runner.invoke(app, ["schema", "widgets", "--format", "json"]).stdout)["fields"]
+    assert {f["name"]: f["help"] for f in fields} == {"id": None, "status": "What stage it is at."}

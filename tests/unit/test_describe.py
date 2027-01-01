@@ -122,3 +122,9 @@ def test_completion_installed_checks_the_shell_specific_script(tmp_path):
     (tmp_path / ".bash_completions" / "parco.sh").write_text("", encoding="utf-8")
     assert completion_installed("bash", home=tmp_path) is True
     assert completion_installed("powershell", home=tmp_path) is False
+
+
+def test_describe_gives_each_field_its_help():
+    schema = CategorySchema(name="widgets", fields=[FieldSpec("status", help="What stage it is at."), FieldSpec("url")])
+    info = describe_category(schema, vocab={})
+    assert [f.help for f in info.fields] == ["What stage it is at.", None]

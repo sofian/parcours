@@ -1,6 +1,6 @@
 # Roadmap
 
-Last updated: 2026-12-29
+Last updated: 2026-12-31
 
 Parcours is built first for one person's daily use: flexible, and simple
 to live with. Capabilities grow from there, and the tool opens up to more
@@ -60,14 +60,36 @@ Why first: keys are how every later slice refers to an entry (links,
 organizations, assistant tools), and a migration costs less the earlier
 it happens.
 
+### 1b. Entry form (`done`)
+
+Replace the one-question-at-a-time wizard of `add` and `edit` with a
+full-screen form in the terminal.
+
+- Every field is visible, and the user moves between them freely.
+- Fields with a fixed vocabulary are drop-down lists; places,
+  organizations and other recurring values are suggested while typing.
+- Possible duplicates show up while the entry is being filled in.
+- Plain questions stay available for scripts and limited terminals.
+- Suggestions and checks live in the core, so the MCP server (slice 7)
+  uses the same ones.
+
+Why before the next slices: 2, 3 and 4 each add something to data entry
+(creating an organization, picking a linked entry, completing a city).
+
+Depends on: 1.
+
+- To settle: the library (Textual is the first candidate); which fields
+  show first when a category has many; which existing values are
+  suggested; what else moves to the form (`lint --fix`, the row picker).
+
 ### 2. Lighter translations and organizations (`planned`)
 
 Shrink `translations.csv` to what really needs translating.
 
 - An organization's full names live in its own `organizations` row,
   under its acronym. Adding a funder touches one file.
-- The wizard offers to create the organization when an unknown acronym
-  is typed.
+- The entry form offers to create the organization when an unknown
+  acronym is typed.
 - The country table stays inside the tool; the data repo holds
   exceptions only.
 - A proper noun that reads the same in every language needs no row and
@@ -75,7 +97,7 @@ Shrink `translations.csv` to what really needs translating.
   (section titles, labels).
 - A migration removes the rows that are no longer needed.
 
-Depends on: 1.
+Depends on: 1, 1b.
 
 - To settle: which glossaries stay in `translations.csv` (programs,
   roles); how a deliberate "same in all languages" differs from a
@@ -87,7 +109,7 @@ A field can point to an entry of another category by its key: an
 exhibition to its artworks, a publication to its grant.
 
 - `parco lint` checks that the target exists.
-- The wizard offers a picker.
+- The entry form offers a picker.
 - Views can show fields of the linked entry.
 
 This is the cross-reference mechanism `SPECS.md` deferred past v1; it
@@ -102,8 +124,8 @@ Depends on: 1.
 ### 4. City directory (`planned`)
 
 A world city list shipped with the tool. Typing a city fills in its
-country and gives its translated name; the wizard asks only when the
-name is ambiguous (London, Ontario or London, United Kingdom).
+country and gives its translated name; the entry form asks only when
+the name is ambiguous (London, Ontario or London, United Kingdom).
 
 - To settle: data source and licence, size of the bundled file, cities
   missing from the list.

@@ -5,16 +5,26 @@ key:                               # tried in order; the next one when the key i
   - "{course_label}-{start_date:month}"
 fields:
   - {name: id,           generated: true}
-  - {name: weight,       type: int}                      # optional; higher = appears earlier, refines/overrides date-based ordering
-  - {name: course_label, required: true}                 # e.g. EDM1600, COM1001 — CCV has no equivalent, filled in manually
-  - {name: title_en}
-  - {name: title_fr}
-  - {name: role, glossary: role}                          # free text, e.g. Professor
-  - {name: organization, required: true, glossary: organization}  # resolved from CCV's refTable (see CCV export structure)
-  - {name: department, glossary: organization}
-  - {name: start_date,   type: date, precision: month, required: true}  # first month of this specific offering
-  - {name: end_date,     type: date, precision: month, required: true}  # last month of this specific offering
-  - {name: comment,      type: text}                               # notes for whoever enters the data; never on a CV by default, skipped by --search
+  - {name: weight, type: int, collapsed: true,
+     help: "Optional number: higher ones appear earlier on a CV, before the order by date."}
+  - {name: course_label, required: true, suggest: true,
+     help: "The course code, e.g. COM1001."}
+  - {name: title_en,
+     help: "The course's title in English."}
+  - {name: title_fr,
+     help: "The course's title in French."}
+  - {name: role, glossary: role,
+     help: "e.g. Professor, Lecturer."}
+  - {name: organization, required: true, glossary: organization,
+     help: "The university or school."}
+  - {name: department, glossary: organization,
+     help: "The department that gives the course."}
+  - {name: start_date, type: date, precision: month, required: true,
+     help: "The first month of this offering. Each time you teach the course is its own entry."}
+  - {name: end_date, type: date, precision: month, required: true,
+     help: "The last month of this offering."}
+  - {name: comment, type: text, collapsed: true,
+     help: "Notes to yourself. Never on a CV by default, and skipped by `--search`."}
 list_fields: [course_label, title, organization, start_date]   # default `parco list` columns, in order (id is always first)
 dedup:
   - when: [{exact: course_label}, {exact: organization}, {overlap: [start_date, end_date]}]

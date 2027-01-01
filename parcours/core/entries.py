@@ -26,9 +26,9 @@ class EntryNotFound(Exception):
 
 
 class CommitFailed(Exception):
-    """Raised when `git commit` fails for a reason other than there being
+    """Raised when git fails to commit a write for a reason other than there being
     nothing to commit (no repo, missing user.email/user.name, a rejecting
-    pre-commit hook, etc). The row has already been written to the CSV by
+    pre-commit hook, another git command running, etc). The row has already been written to the CSV by
     the time this is raised."""
 
 
@@ -100,6 +100,9 @@ def _with_new_ids(schema: CategorySchema, rows: list[dict], renames: dict[str, s
 
 
 def write_all_rows(csv_path: Path, fieldnames: list[str], rows: list[dict]) -> None:
+    """Columns of `rows` that `fieldnames` leaves out (added by hand, or
+    no longer in the schema) are kept, after the others."""
+    fieldnames = list(dict.fromkeys([*fieldnames, *(name for row in rows for name in row)]))
     csv_path.parent.mkdir(parents=True, exist_ok=True)
     with open(csv_path, "w", encoding="utf-8", newline="") as fh:
         writer = csv.DictWriter(fh, fieldnames=fieldnames, lineterminator="\n")
@@ -131,21 +134,21 @@ def git_commit(data_dir: Path, filename: str, message: str, was_already_dirty: b
     silently fold every other pending change in that file into a
     message that only names this one row. Returns whether it actually
     committed."""
-    subprocess.run(["git", "add", filename], cwd=data_dir, check=True, capture_output=True)
-
-    status_after = subprocess.run(
-        ["git", "status", "--porcelain", "--", filename],
-        cwd=data_dir, check=True, capture_output=True,
-    )
-    if not status_after.stdout.strip():
-        # Nothing changed for this file (e.g. an edit with identical values) —
-        # the row is already correctly on disk, so there's nothing to commit.
-        return False
-
-    if was_already_dirty:
-        return False
-
     try:
+        subprocess.run(["git", "add", filename], cwd=data_dir, check=True, capture_output=True)
+
+        status_after = subprocess.run(
+            ["git", "status", "--porcelain", "--", filename],
+            cwd=data_dir, check=True, capture_output=True,
+        )
+        if not status_after.stdout.strip():
+            # Nothing changed for this file (e.g. an edit with identical values) —
+            # the row is already correctly on disk, so there's nothing to commit.
+            return False
+
+        if was_already_dirty:
+            return False
+
         subprocess.run(["git", "commit", "-m", message], cwd=data_dir, check=True, capture_output=True)
     except subprocess.CalledProcessError as exc:
         stderr = exc.stderr.decode() if exc.stderr else str(exc)
@@ -185,7 +188,7 @@ def edit_entry(
 
     filename = category_csv_path(data_dir, schema.name).relative_to(data_dir).as_posix()
     updated_row = {"id": row_id, **values}
-    new_rows = [updated_row if row.get("id") == row_id else row for row in rows]
+    new_rows = [{**row, **updated_row} if row.get("id") == row_id else row for row in rows]
     was_already_dirty = is_file_dirty(data_dir, filename)
     write_all_rows(category_csv_path(data_dir, schema.name), schema.field_names(), new_rows)
     git_commit(data_dir, filename, message, was_already_dirty)

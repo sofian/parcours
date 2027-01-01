@@ -117,6 +117,7 @@ presentations:
     summary: "{event}[[, {session}]]"
     highlights:
       - "{venue}, {city}, {country}"
+      - "[[{label_moderated_by} {moderators_display}.]]"
       - "{co_presenters}"
 
 press:

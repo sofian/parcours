@@ -30,6 +30,7 @@ class FieldInfo:
     values: list[str] = field(default_factory=list)
     glossary: str | None = None
     precision: str | None = None
+    help: str | None = None
     # Which command options accept this field, e.g. "--filter", "--by year".
     usages: list[str] = field(default_factory=list)
 
@@ -85,6 +86,7 @@ def describe_category(
             values=list(vocab.get(spec.vocab, [])) if spec.vocab else [],
             glossary=spec.glossary,
             precision=spec.precision,
+            help=spec.help,
             usages=_usages(schema, spec),
         )
         for spec in schema.fields

@@ -319,3 +319,68 @@ def test_language_field_is_where_two_titles_can_differ():
         if schema.language_field():
             names = schema.field_names()
             assert names[names.index("title_fr") + 1] == "language"
+
+
+# --- The entry form -----------------------------------------------------------
+
+_COLLAPSED = {
+    "artworks": {"short_title", "series", "collaborators", "url"},
+    "education": {"note_en", "note_fr"},
+    "events": {"url"},
+    "exhibitions": {"format"},
+    "grants": {"short_title", "note_en", "note_fr"},
+    "organizations": {"city", "country", "url"},
+    "outreach": {"url"},
+    "presentations": {"session_en", "session_fr", "end_date", "url"},
+    "press": {"program", "description_en", "description_fr"},
+    "publications": {"featured", "note_en", "note_fr"},
+    "recognitions": {"description_en", "description_fr"},
+    "skills": {"level"},
+    "software": {"url"},
+}
+
+
+def _starter_schemas():
+    return [load_category_schema(path) for path in sorted(_CATEGORIES_DIR.glob("*.yaml"))]
+
+
+def test_every_starter_field_has_a_help_text():
+    missing = [f"{schema.name}.{spec.name}" for schema in _starter_schemas()
+               for spec in schema.fields if spec.name not in ("id", "weight") and not (spec.help or "").strip()]
+    assert missing == []
+
+
+def test_a_typed_key_has_a_help_text():
+    assert [schema.name for schema in _starter_schemas() if schema.key == "given" and not schema.get_field("id").help] == []
+
+
+def test_the_rarely_filled_fields_are_collapsed():
+    for schema in _starter_schemas():
+        collapsed = {spec.name for spec in schema.fields if spec.collapsed}
+        assert collapsed == _COLLAPSED.get(schema.name, set()) | {"weight", "comment"}, schema.name
+
+
+def test_recurring_free_text_is_suggested():
+    suggested = {(schema.name, spec.name) for schema in _starter_schemas() for spec in schema.fields if spec.suggest}
+    assert suggested == {
+        ("artworks", "series"), ("education", "degree_name_en"), ("education", "degree_name_fr"),
+        ("education", "specialization_en"), ("education", "specialization_fr"),
+        ("events", "event_en"), ("events", "event_fr"), ("events", "series"),
+        ("presentations", "event_en"), ("presentations", "event_fr"),
+        ("presentations", "session_en"), ("presentations", "session_fr"), ("presentations", "series"),
+        ("press", "program"), ("teaching", "course_label"),
+    }
+
+
+def test_the_country_and_the_series_are_filled_from_past_entries():
+    filled = {(schema.name, spec.name): spec.fill_from
+              for schema in _starter_schemas() for spec in schema.fields if spec.fill_from}
+    countries = {(schema.name, "country"): "city" for schema in _starter_schemas() if schema.get_field("country")}
+    assert filled == {**countries, ("presentations", "series"): "event", ("events", "series"): "title"}
+
+
+def test_presentations_name_their_moderators():
+    schema = load_category_schema(_CATEGORIES_DIR / "presentations.yaml")
+    names = schema.field_names()
+    assert names.index("moderators") + 1 == names.index("co_presenters")
+    assert schema.get_field("moderators").type == "person_list" and not schema.get_field("moderators").required

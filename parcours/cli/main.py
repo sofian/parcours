@@ -6,7 +6,10 @@ import csv
 import dataclasses
 import datetime
 import json
+import os
+import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import platformdirs
@@ -952,6 +955,11 @@ def schema(
     ]
     typer.echo(format_table(["field", "type", "required", "values", "notes"], rows))
     typer.echo("")
+    helped = [f for f in info.fields if f.help]
+    for f in helped:
+        typer.echo(f"{f.name}: {f.help}")
+    if helped:
+        typer.echo("")
     if info.key is not None:
         keys = [info.key] if isinstance(info.key, str) else info.key
         typer.echo(f"Key: {', else '.join(map(str, keys))}{' (typed by hand)' if info.key == GIVEN else ''}")
@@ -1374,12 +1382,83 @@ def _reject_unknown_fields(schema: CategorySchema, prefill: dict[str, str]) -> N
     raise typer.Exit(code=2)
 
 
+def _on_a_terminal() -> bool:
+    """True if the full-screen form can be shown and used."""
+    return sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("TERM") != "dumb"
+
+
+class _EntryChanged(Exception):
+    """The edited row is no longer what the form was opened with."""
+
+
+def _check_unchanged(data_dir: Path, schema: CategorySchema, row: dict) -> None:
+    now = [other for other in load_category_rows(data_dir, schema.name) if other.get("id") == row["id"]]
+    if len(now) == 1 and now[0] != row:
+        raise _EntryChanged(
+            "This entry was changed by another program since you opened it. Leave without saving, then edit it again."
+        )
+
+
+def _fill_form_or_exit(
+    data_dir: Path, schema: CategorySchema, vocab: dict, handler: CategoryHandler, settings: KeySettings,
+    rows: list[dict], flags: dict[str, str], original: dict | None, write: Callable,
+) -> tuple[dict, bool]:
+    """Opens the form; `write(result)` saves the entry while it is still
+    open, so that what was typed survives a refusal. Returns the row
+    written, and whether its file had other pending changes."""
+    from .form import EntryForm, FormContext   # Textual is slow to load: only when a form opens
+
+    undefined = [spec for spec in schema.fields if spec.vocab and not vocab.get(spec.vocab)]
+    for spec in undefined:
+        typer.echo(f"Config error: list '{spec.vocab}' of field '{spec.name}' is empty or undefined in vocab.yaml")
+    if undefined:
+        raise typer.Exit(code=2)
+
+    filename = category_csv_path(data_dir, schema.name).relative_to(data_dir).as_posix()
+    done = {}
+
+    def save(result) -> str | None:
+        try:
+            done["dirty"] = is_file_dirty(data_dir, filename)
+            done["row"] = write(result)
+        except CommitFailed as exc:
+            done["commit_failed"] = exc
+        except (EntryNotFound, AmbiguousKey, _EntryChanged, OSError, subprocess.CalledProcessError) as exc:
+            return str(exc)
+        return None
+
+    context = FormContext(data_dir, schema, _load_schemas_or_exit(data_dir), vocab, handler, settings, rows)
+    form = EntryForm(context, {**(original or {}), **flags}, original, save)
+    result = form.run()
+    if form.return_code:   # it crashed, and said so
+        raise typer.Exit(code=form.return_code)
+    if "commit_failed" in done:
+        typer.echo(f"Row written, but the commit failed: {done['commit_failed']}")
+        raise typer.Exit(code=1)
+    if result is None:
+        typer.echo("Cancelled, nothing written.")
+        raise typer.Exit(code=0)
+    return done["row"], done["dirty"]
+
+
+def _echo_written(verb: str, data_dir: Path, category: str, row_id: str, was_dirty: bool) -> None:
+    filename = category_csv_path(data_dir, category).relative_to(data_dir).as_posix()
+    if was_dirty:
+        typer.echo(
+            f"{verb} {category} entry {row_id} (not committed — {filename} has other "
+            "pending changes; run 'parco commit' when ready)."
+        )
+    else:
+        typer.echo(f"{verb} {category} entry {row_id}.")
+
+
 @app.command(cls=CategoryHelpCommand, no_args_is_help=True, context_settings={"ignore_unknown_options": True, "allow_extra_args": True})
 def add(
     ctx: typer.Context,
     category: str = typer.Argument(None, help="Category to add an entry to", autocompletion=complete_category),
+    plain: bool = typer.Option(False, "--plain", help="Ask one question at a time instead of opening the form"),
 ):
-    """Interactively add a new entry to a category. Extra --field value flags pre-fill the wizard."""
+    """Add a new entry to a category, in a form. Extra --field value flags fill it in advance."""
     data_dir = _find_repo_or_exit()
     schema = _require_category_or_exit(data_dir, category)
     prefill = _parse_prefill_flags(ctx.args)
@@ -1388,8 +1467,16 @@ def add(
     vocab, handler = _load_vocab_and_handler_or_exit(data_dir, schema)
     settings = _key_settings_or_exit(data_dir, schema)
     existing_rows = load_category_rows(data_dir, category)
-    taken = [row.get("id") for row in existing_rows]
 
+    if not plain and _on_a_terminal():
+        row, was_dirty = _fill_form_or_exit(
+            data_dir, schema, vocab, handler, settings, existing_rows, prefill, None,
+            lambda result: add_entry(data_dir, schema, result.values, key=result.key),
+        )
+        _echo_written("Added", data_dir, category, row["id"], was_dirty)
+        return
+
+    taken = [row.get("id") for row in existing_rows]
     typed_key = prefill.pop("id", None)
     key = ask_new_key(schema, settings, {}, taken, typed_key) if schema.key == GIVEN else None
     values = collect_field_values(schema, vocab, prefill=prefill)
@@ -1406,13 +1493,7 @@ def add(
     except CommitFailed as exc:
         typer.echo(f"Row written, but the commit failed: {exc}")
         raise typer.Exit(code=1)
-    if was_dirty_before:
-        typer.echo(
-            f"Added {category} entry {row['id']} (not committed — {filename} has other "
-            "pending changes; run 'parco commit' when ready)."
-        )
-    else:
-        typer.echo(f"Added {category} entry {row['id']}.")
+    _echo_written("Added", data_dir, category, row["id"], was_dirty_before)
 
 
 @app.command(cls=CategoryHelpCommand, no_args_is_help=True, context_settings={"ignore_unknown_options": True, "allow_extra_args": True})
@@ -1420,8 +1501,9 @@ def edit(
     ctx: typer.Context,
     category: str = typer.Argument(None, help="Category to edit an entry in", autocompletion=complete_category),
     search: str = typer.Option(..., "--search", help="Text to search for"),
+    plain: bool = typer.Option(False, "--plain", help="Ask one question at a time instead of opening the form"),
 ):
-    """Search for an entry and interactively edit it."""
+    """Search for an entry and edit it in a form."""
     data_dir = _find_repo_or_exit()
     schema = _require_category_or_exit(data_dir, category)
     prefill_flags = _parse_prefill_flags(ctx.args)
@@ -1441,8 +1523,21 @@ def edit(
 
     vocab, handler = _load_vocab_and_handler_or_exit(data_dir, schema)
     settings = _key_settings_or_exit(data_dir, schema)
-    taken = [other.get("id") for other in existing_rows if other is not row]
 
+    if not plain and _on_a_terminal():
+        def write(result):
+            _check_unchanged(data_dir, schema, row)
+            return edit_entry(data_dir, schema, row["id"], result.values, new_id=result.key)
+
+        updated, was_dirty = _fill_form_or_exit(
+            data_dir, schema, vocab, handler, settings, existing_rows, prefill_flags, row, write,
+        )
+        _echo_written("Edited", data_dir, category, updated["id"], was_dirty)
+        if row["id"] and updated["id"] != row["id"]:
+            _warn_references(data_dir, category, [row["id"]])
+        return
+
+    taken = [other.get("id") for other in existing_rows if other is not row]
     typed_key = prefill_flags.pop("id", None)
     key = ask_key_after_edit(schema, settings, row, {}, taken, typed_key) if schema.key == GIVEN else None
     values = collect_field_values(schema, vocab, prefill={**row, **prefill_flags})
@@ -1459,13 +1554,7 @@ def edit(
     except CommitFailed as exc:
         typer.echo(f"Row written, but the commit failed: {exc}")
         raise typer.Exit(code=1)
-    if was_dirty_before:
-        typer.echo(
-            f"Edited {category} entry {updated['id']} (not committed — {filename} has other "
-            "pending changes; run 'parco commit' when ready)."
-        )
-    else:
-        typer.echo(f"Edited {category} entry {updated['id']}.")
+    _echo_written("Edited", data_dir, category, updated["id"], was_dirty_before)
     if row["id"] and updated["id"] != row["id"]:
         _warn_references(data_dir, category, [row["id"]])
 

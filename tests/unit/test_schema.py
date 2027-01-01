@@ -263,3 +263,48 @@ fields:
   - {name: title_fr}
   - {name: language, language_of: name}
 """))
+
+
+def _form_schema(tmp_path, extra=""):
+    return load_category_schema(_write(tmp_path / "talks.yaml", f"""
+name: talks
+fields:
+  - {{name: id, generated: true}}
+  - {{name: title_en}}
+  - {{name: event_en}}
+  - {{name: event_fr}}
+  - {{name: series, suggest: true, fill_from: event, help: "The recurring event."}}
+  - {{name: city}}
+  - {{name: country, fill_from: city}}
+  - {{name: url, collapsed: true}}
+{extra}
+"""))
+
+
+def test_form_settings_of_a_field(tmp_path):
+    schema = _form_schema(tmp_path)
+    series, url, city = (schema.get_field(name) for name in ("series", "url", "city"))
+    assert (series.help, series.suggest, series.fill_from, series.collapsed) == ("The recurring event.", True, "event", False)
+    assert url.collapsed is True
+    assert (city.help, city.suggest, city.fill_from, city.collapsed) == (None, False, None, False)
+
+
+def test_fill_from_an_unknown_field_is_an_error(tmp_path):
+    with pytest.raises(SchemaError, match="venue_type.*nowhere"):
+        _form_schema(tmp_path, "  - {name: venue_type, fill_from: nowhere}")
+
+
+def test_source_fields_are_the_field_or_its_bilingual_pair(tmp_path):
+    schema = _form_schema(tmp_path)
+    assert schema.source_fields("event") == ["event_en", "event_fr"]
+    assert schema.source_fields("title") == ["title_en"]
+    assert schema.source_fields("city") == ["city"]
+    assert schema.source_fields("nowhere") == []
+
+
+@pytest.mark.parametrize("name, label", [
+    ("title_en", "Title (en)"), ("title_fr", "Title (fr)"), ("start_date", "Start date"), ("url", "URL"),
+    ("co_presenters", "Co-presenters"), ("id", "Key"),
+])
+def test_labels(name, label):
+    assert CategorySchema(name="talks").label(name) == label

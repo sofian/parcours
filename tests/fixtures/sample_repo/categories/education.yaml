@@ -3,21 +3,36 @@ handler: generic
 key: "{organization:2}-{degree_type}-{start_date:year}"
 fields:
   - {name: id,                generated: true}
-  - {name: weight,            type: int}                             # optional; higher = appears earlier, refines/overrides date-based ordering
-  - {name: degree_type,       required: true, vocab: degree_type}     # bachelors / bachelors-honours / masters / doctorate / postdoc — shared vocab with students
-  - {name: degree_name_en,    required: true}
-  - {name: degree_name_fr,    required: true}                         # e.g. "Ph. D. Humanities" / "Ph. D. Sciences humaines"
-  - {name: specialization_en}
-  - {name: specialization_fr}                                         # e.g. "Fine Arts" / "Beaux-arts"
-  - {name: organization,      required: true, glossary: organization}  # resolved from CCV's refTable
-  - {name: degree_status,     required: true, vocab: degree_status}   # completed / in-progress / withdrawn / all-but-degree — shared vocab with students
-  - {name: start_date,        type: date, precision: month, required: true}
-  - {name: end_date,          type: date, precision: month}           # blank = ongoing
-  - {name: thesis_title}                                              # no translation; blank for degrees without a thesis (e.g. postdoc, bachelor's)
-  - {name: advisor}                                                    # free text — CCV's Supervisors sub-record (name+dates) is joined into this one field on import
-  - {name: note_en}
-  - {name: note_fr}                                                    # e.g. "Completed with honours"
-  - {name: comment,      type: text}                               # notes for whoever enters the data; never on a CV by default, skipped by --search
+  - {name: weight, type: int, collapsed: true,
+     help: "Optional number: higher ones appear earlier on a CV, before the order by date."}
+  - {name: degree_type, required: true, vocab: degree_type,
+     help: "The level of the degree."}
+  - {name: degree_name_en, required: true, suggest: true,
+     help: "The degree as written in English, e.g. Ph. D. Humanities."}
+  - {name: degree_name_fr, required: true, suggest: true,
+     help: "The degree as written in French, e.g. Ph. D. Sciences humaines."}
+  - {name: specialization_en, suggest: true,
+     help: "The field in English, e.g. Fine Arts."}
+  - {name: specialization_fr, suggest: true,
+     help: "The field in French, e.g. Beaux-arts."}
+  - {name: organization, required: true, glossary: organization,
+     help: "The university or school that gives the degree."}
+  - {name: degree_status, required: true, vocab: degree_status,
+     help: "all-but-degree means everything is done except the thesis."}
+  - {name: start_date, type: date, precision: month, required: true,
+     help: "When you began."}
+  - {name: end_date, type: date, precision: month,
+     help: "When you finished. Blank while it is ongoing."}
+  - {name: thesis_title,
+     help: "In its original language. Blank for a degree without a thesis."}
+  - {name: advisor,
+     help: "Your supervisors, as they should read on a CV."}
+  - {name: note_en, collapsed: true,
+     help: "In English, e.g. Completed with honours."}
+  - {name: note_fr, collapsed: true,
+     help: "In French, e.g. Avec mention."}
+  - {name: comment, type: text, collapsed: true,
+     help: "Notes to yourself. Never on a CV by default, and skipped by `--search`."}
 list_fields: [degree_name, organization, degree_status, start_date, end_date]   # default `parco list` columns, in order (id is always first)
 dedup:
   - when: [{exact: organization}, {exact: degree_type}, {same_year: start_date}]

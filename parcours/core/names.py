@@ -54,3 +54,28 @@ def parse_person_list(value: str, single_names: bool = True) -> list[PersonName]
             )
         people.append(PersonName(last=last, first=first))
     return people
+
+
+@dataclass
+class NameOption:
+    """One way to store a typed name."""
+    value: str
+    family: str | None  # None: kept exactly as written
+
+
+def name_options(text: str) -> list[NameOption]:
+    """The ways to read one typed name, the likeliest first. A name with a
+    comma or of a single word has only one; "Rosa Sample" could put its
+    family name last, or be written as is (a stage name, a name whose
+    family name comes first)."""
+    text = " ".join(text.split())
+    if not text:
+        return []
+    if ";" in text:
+        raise InvalidPersonListError(f"One name at a time, without ';': {text!r}")
+    if "," in text:
+        [person] = parse_person_list(text)
+        return [NameOption(f"{person.last}, {person.first}", person.last)]
+    words = text.split()
+    splits = [(" ".join(words[i:]), " ".join(words[:i])) for i in range(len(words) - 1, 0, -1)]
+    return [NameOption(f"{last}, {first}", last) for last, first in splits] + [NameOption(text, None)]

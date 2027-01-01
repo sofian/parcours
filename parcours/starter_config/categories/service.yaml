@@ -5,21 +5,24 @@ key:                               # tried in order; the next one when the key i
   - "{organization:2}-{detail|role:2}-{start_date:month}"
 fields:
   - {name: id,           generated: true}
-  - {name: weight,       type: int}                             # optional; higher = appears earlier, refines/overrides date-based ordering
-  - {name: type,         required: true, vocab: service_type}   # graduate-examination / funding-review / manuscript-review / volunteer / membership / committee / program-development
-  - {name: role,         required: true, glossary: role}        # free text — CCV's own Role field is a controlled list for some
-                                                                  # service types and free text for others, so a merged vocab
-                                                                  # wouldn't correspond to any single real list
-  - {name: organization, required: true, glossary: organization}  # free text — no vocab, too many distinct values
-  - {name: start_date,   type: date, precision: year, required: true}
-  - {name: end_date,     type: date, precision: year}          # blank = ongoing
-  - {name: detail_en}
-  - {name: detail_fr}                                            # student name (graduate-examination) / committee name
-  - {name: comment,      type: text}                               # notes for whoever enters the data; never on a CV by default, skipped by --search
-                                                                  # (funding-review) / which committee, e.g. "Hiring
-                                                                  # Committee" (committee) / program title + description
-                                                                  # (program-development) / activity description
-                                                                  # (volunteer, membership) — meaning depends on `type`
+  - {name: weight, type: int, collapsed: true,
+     help: "Optional number: higher ones appear earlier on a CV, before the order by date."}
+  - {name: type, required: true, vocab: service_type,
+     help: "What kind of service it was. It decides what goes in the details."}
+  - {name: role, required: true, glossary: role,
+     help: "Your part, e.g. External examiner, Reviewer, Member."}
+  - {name: organization, required: true, glossary: organization,
+     help: "Who you did it for."}
+  - {name: start_date, type: date, precision: year, required: true,
+     help: "When it began; a year is enough."}
+  - {name: end_date, type: date, precision: year,
+     help: "When it ended. Blank while it is ongoing."}
+  - {name: detail_en,
+     help: "In English, what the type leaves out: the student examined, the committee's name, the program, the activity."}
+  - {name: detail_fr,
+     help: "In French, what the type leaves out: the student examined, the committee's name, the program, the activity."}
+  - {name: comment, type: text, collapsed: true,
+     help: "Notes to yourself. Never on a CV by default, and skipped by `--search`."}
 list_fields: [type, role, organization, start_date, end_date]   # default `parco list` columns, in order (id is always first)
 dedup:
   - when: [{fuzzy: organization}, {fuzzy: role}, {overlap: [start_date, end_date]}]
