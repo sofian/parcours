@@ -1,0 +1,374 @@
+city_en,city_fr,country
+Herat,Hérat,Afghanistan
+Kabul,Kaboul,Afghanistan
+Algiers,Alger,Algeria
+Sidi Bel Abbes,Sidi Bel Abbès,Algeria
+Andorra la Vella,Andorre-la-Vieille,Andorra
+Ushuaia,Ushuaïa,Argentina
+Yerevan,Erevan,Armenia
+Adelaide,Adélaïde,Australia
+Bregenz,Brégence,Austria
+Laxenburg,Laxenbourg,Austria
+Salzburg,Salzbourg,Austria
+Vienna,Vienne,Austria
+Baku,Bakou,Azerbaijan
+Ganja,Gandja,Azerbaijan
+Nakhchivan,Nakhitchevan,Azerbaijan
+Dhaka,Dacca,Bangladesh
+Homyel,Homiel,Belarus
+Mogilev,Moguilev,Belarus
+Aalst,Alost,Belgium
+Antwerp,Anvers,Belgium
+Brussels,Bruxelles,Belgium
+Ghent,Gand,Belgium
+Kortrijk,Courtrai,Belgium
+Leuven,Louvain,Belgium
+Mechelen,Malines,Belgium
+Ostend,Ostende,Belgium
+Oudenaarde,Audenarde,Belgium
+Roeselare,Roulers,Belgium
+Thimphu,Thimphou,Bhutan
+Brasília,Brasilia,Brazil
+Burgas,Bourgas,Bulgaria
+Ruse,Roussé,Bulgaria
+Buea,Buéa,Cameroon
+Limbe,Limbé,Cameroon
+Greater Sudbury,Grand Sudbury,Canada
+Montreal,Montréal,Canada
+Quebec City,Québec,Canada
+Sault Ste. Marie,Sault-Sainte-Marie,Canada
+St. Albert,Saint-Albert,Canada
+St. John's,Saint-Jean de Terre-Neuve,Canada
+Valparaíso,Valparaiso,Chile
+Beijing,Pékin,China
+Guangzhou,Canton,China
+Hotan,Khotan,China
+Kashgar,Kachgar,China
+Lhasa,Lhassa,China
+Nanjing,Nankin,China
+Bogotá,Bogota,Colombia
+Cartagena,Carthagène,Colombia
+Havana,La Havane,Cuba
+Famagusta,Famagouste,Cyprus
+Nicosia,Nicosie,Cyprus
+Copenhagen,Copenhague,Denmark
+Elsinore,Elseneur,Denmark
+Santo Domingo,Saint-Domingue,Dominican Republic
+Alexandria,Alexandrie,Egypt
+Cairo,Le Caire,Egypt
+Giza,Gizeh,Egypt
+Addis Ababa,Addis-Abeba,Ethiopia
+Dunkirk,Dunkerque,France
+Saint-Etienne,Saint-Étienne,France
+Batumi,Batoumi,Georgia
+Kutaisi,Koutaïssi,Georgia
+Tbilisi,Tbilissi,Georgia
+Aachen,Aix-la-Chapelle,Germany
+Aschaffenburg,Aschaffenbourg,Germany
+Augsburg,Augsbourg,Germany
+Bernburg,Bernbourg,Germany
+Brandenburg an der Havel,Brandebourg-sur-la-Havel,Germany
+Braunschweig,Brunswick,Germany
+Bremen,Brême,Germany
+Coburg,Cobourg,Germany
+Dresden,Dresde,Germany
+Duisburg,Duisbourg,Germany
+Flensburg,Flensbourg,Germany
+Frankfurt,Francfort,Germany
+Frankfurt (Oder),Francfort-sur-l'Oder,Germany
+Frankfurt am Main,Francfort-sur-le-Main,Germany
+Freiburg,Fribourg-en-Brisgau,Germany
+Freiburg im Breisgau,Fribourg-en-Brisgau,Germany
+Hamburg,Hambourg,Germany
+Hanover,Hanovre,Germany
+Jena,Iéna,Germany
+Jülich,Juliers,Germany
+Kassel,Cassel,Germany
+Kleve,Clèves,Germany
+Koblenz,Coblence,Germany
+Konstanz,Constance,Germany
+Ludwigsburg,Ludwigsbourg,Germany
+Lüneburg,Lunebourg,Germany
+Magdeburg,Magdebourg,Germany
+Mainz,Mayence,Germany
+Marburg,Marbourg,Germany
+Neubrandenburg,Neubrandenbourg,Germany
+Oldenburg,Oldenbourg,Germany
+Ravensburg,Ravensbourg,Germany
+Regensburg,Ratisbonne,Germany
+Saarbrücken,Sarrebruck,Germany
+Speyer,Spire,Germany
+Trier,Trèves,Germany
+Tübingen,Tubingue,Germany
+Wolfsburg,Wolfsbourg,Germany
+Würzburg,Wurtzbourg,Germany
+Athens,Athènes,Greece
+Chania,La Canée,Greece
+Corfu,Corfou,Greece
+Heraklion,Héraklion,Greece
+Piraeus,Le Pirée,Greece
+Rethymno,Réthymnon,Greece
+Thessaloniki,Thessalonique,Greece
+St. George's,Saint-Georges,Grenada
+Guatemala City,Guatemala,Guatemala
+Bengaluru,Bangalore,India
+Kolkata,Calcutta,India
+Puducherry,Pondichéry,India
+Dezful,Dezfoul,Iran
+Isfahan,Ispahan,Iran
+Neyshabur,Nichapur,Iran
+Shiraz,Chiraz,Iran
+Tehran,Téhéran,Iran
+Urmia,Ourmia,Iran
+Baghdad,Bagdad,Iraq
+Baqubah,Bakouba,Iraq
+Basra,Bassorah,Iraq
+Kirkuk,Kirkouk,Iraq
+Mosul,Mossoul,Iraq
+Najaf,Nadjaf,Iraq
+Sulaymaniyah,Souleimaniye,Iraq
+Beersheba,Beer-Sheva,Israel
+Caesarea,Césarée,Israel
+Haifa,Haïfa,Israel
+Jerusalem,Jérusalem,Israel
+Tel Aviv,Tel-Aviv,Israel
+Ancona,Ancône,Italy
+Aosta,Aoste,Italy
+Assisi,Assise,Italy
+Benevento,Bénévent,Italy
+Bergamo,Bergame,Italy
+Bologna,Bologne,Italy
+Carrara,Carrare,Italy
+Catania,Catane,Italy
+Cesena,Césène,Italy
+Como,Côme,Italy
+Cremona,Crémone,Italy
+Ferrara,Ferrare,Italy
+Genoa,Gênes,Italy
+Ivrea,Ivrée,Italy
+Livorno,Livourne,Italy
+Lucca,Lucques,Italy
+Mantua,Mantoue,Italy
+Messina,Messine,Italy
+Modena,Modène,Italy
+Novara,Novare,Italy
+Padua,Padoue,Italy
+Palermo,Palerme,Italy
+Parma,Parme,Italy
+Pavia,Pavie,Italy
+Perugia,Pérouse,Italy
+Piacenza,Plaisance,Italy
+Pisa,Pise,Italy
+Pozzuoli,Pouzzoles,Italy
+Ravenna,Ravenne,Italy
+Reggio Calabria,Reggio de Calabre,Italy
+Reggio Emilia,Reggio d'Émilie,Italy
+Salerno,Salerne,Italy
+Savona,Savone,Italy
+Siena,Sienne,Italy
+Trento,Trente,Italy
+Treviso,Trévise,Italy
+Urbino,Urbin,Italy
+Varese,Varèse,Italy
+Venice,Venise,Italy
+Verona,Vérone,Italy
+Vicenza,Vicence,Italy
+Viterbo,Viterbe,Italy
+Aktobe,Aktioubé,Kazakhstan
+Semey,Semeï,Kazakhstan
+Shymkent,Chymkent,Kazakhstan
+Kuwait City,Koweït,Kuwait
+Bishkek,Bichkek,Kyrgyzstan
+Osh,Och,Kyrgyzstan
+Beirut,Beyrouth,Lebanon
+Valletta,La Valette,Malta
+Port Louis,Port-Louis,Mauritius
+Mexico City,Mexico,Mexico
+Ulaanbaatar,Oulan-Bator,Mongolia
+Fes,Fès,Morocco
+Marrakesh,Marrakech,Morocco
+Meknes,Meknès,Morocco
+Tangier,Tanger,Morocco
+Kathmandu,Katmandou,Nepal
+'s-Hertogenbosch,Bois-le-Duc,Netherlands
+Breda,Bréda,Netherlands
+Groningen,Groningue,Netherlands
+Leiden,Leyde,Netherlands
+Middelburg,Middelbourg,Netherlands
+Nijmegen,Nimègue,Netherlands
+The Hague,La Haye,Netherlands
+Noumea,Nouméa,New Caledonia
+Muscat,Mascate,Oman
+Bethlehem,Bethléem,Palestine
+Hebron,Hébron,Palestine
+Nablus,Naplouse,Palestine
+Panama City,Panama,Panama
+Cusco,Cuzco,Peru
+Manila,Manille,Philippines
+Krakow,Cracovie,Poland
+Kraków,Cracovie,Poland
+Warsaw,Varsovie,Poland
+Evora,Évora,Portugal
+Lisbon,Lisbonne,Portugal
+Bucharest,Bucarest,Romania
+Balashikha,Balachikha,Russia
+Barnaul,Barnaoul,Russia
+Blagoveshchensk,Blagovechtchensk,Russia
+Bryansk,Briansk,Russia
+Cheboksary,Tcheboksary,Russia
+Chelyabinsk,Tcheliabinsk,Russia
+Chernogolovka,Tchernogolovka,Russia
+Chita,Tchita,Russia
+Dzerzhinsk,Dzerjinsk,Russia
+Irkutsk,Irkoutsk,Russia
+Izhevsk,Ijevsk,Russia
+Kaluga,Kalouga,Russia
+Khanty-Mansiysk,Khanty-Mansiïsk,Russia
+Komsomolsk-on-Amur,Komsomolsk-sur-l'Amour,Russia
+Krasnoyarsk,Krasnoïarsk,Russia
+Kurgan,Kourgan,Russia
+Kursk,Koursk,Russia
+Makhachkala,Makhatchkala,Russia
+Maykop,Maïkop,Russia
+Moscow,Moscou,Russia
+Murmansk,Mourmansk,Russia
+Nizhny Novgorod,Nijni Novgorod,Russia
+Novocherkassk,Novotcherkassk,Russia
+Novokuznetsk,Novokouznetsk,Russia
+Novosibirsk,Novossibirsk,Russia
+Orenburg,Orenbourg,Russia
+Oryol,Orel,Russia
+Petropavlovsk-Kamchatskiy,Petropavlovsk-Kamtchatski,Russia
+Pushchino,Pouchtchino,Russia
+Rostov-on-Don,Rostov-sur-le-Don,Russia
+Ryazan,Riazan,Russia
+Saint Petersburg,Saint-Pétersbourg,Russia
+Shakhty,Chakhty,Russia
+Sochi,Sotchi,Russia
+Tolyatti,Togliatti,Russia
+Troitsk,Troïtsk,Russia
+Tula,Toula,Russia
+Tyumen,Tioumen,Russia
+Ufa,Oufa,Russia
+Ulan-Ude,Oulan-Oudé,Russia
+Ulyanovsk,Oulianovsk,Russia
+Voronezh,Voronej,Russia
+Yakutsk,Iakoutsk,Russia
+Yaroslavl,Iaroslavl,Russia
+Yekaterinburg,Ekaterinbourg,Russia
+Yoshkar-Ola,Iochkar-Ola,Russia
+Yuzhno-Sakhalinsk,Ioujno-Sakhalinsk,Russia
+San Marino,Saint-Marin,San Marino
+Jeddah,Djeddah,Saudi Arabia
+Mecca,La Mecque,Saudi Arabia
+Riyadh,Riyad,Saudi Arabia
+Singapore,Singapour,Singapore
+Mogadishu,Mogadiscio,Somalia
+Cape Town,Le Cap,South Africa
+Johannesburg,Johannesbourg,South Africa
+Seoul,Séoul,South Korea
+Juba,Djouba,South Sudan
+A Coruña,La Corogne,Spain
+Barcelona,Barcelone,Spain
+Cadiz,Cadix,Spain
+Cartagena,Carthagène,Spain
+Córdoba,Cordoue,Spain
+Girona,Gérone,Spain
+Granada,Grenade,Spain
+Lleida,Lérida,Spain
+Murcia,Murcie,Spain
+Pamplona,Pampelune,Spain
+Salamanca,Salamanque,Spain
+San Sebastian,Saint-Sébastien,Spain
+San Sebastián,Saint-Sébastien,Spain
+Santa Cruz de Tenerife,Santa Cruz de Ténérife,Spain
+Santiago de Compostela,Saint-Jacques-de-Compostelle,Spain
+Segovia,Ségovie,Spain
+Seville,Séville,Spain
+Tarragona,Tarragone,Spain
+Toledo,Tolède,Spain
+Valencia,Valence,Spain
+Zaragoza,Saragosse,Spain
+Omdurman,Omdourman,Sudan
+Gothenburg,Göteborg,Sweden
+Basel,Bâle,Switzerland
+Bellinzona,Bellinzone,Switzerland
+Bern,Berne,Switzerland
+Biel,Bienne,Switzerland
+Brig,Brigue,Switzerland
+Burgdorf,Berthoud,Switzerland
+Chur,Coire,Switzerland
+Geneva,Genève,Switzerland
+Schaffhausen,Schaffhouse,Switzerland
+Solothurn,Soleure,Switzerland
+St. Gallen,Saint-Gall,Switzerland
+Thun,Thoune,Switzerland
+Winterthur,Winterthour,Switzerland
+Zofingen,Zofingue,Switzerland
+Zug,Zoug,Switzerland
+Aleppo,Alep,Syria
+Damascus,Damas,Syria
+New Taipei City,Nouveau Taipei,Taiwan
+Dushanbe,Douchanbé,Tajikistan
+Khujand,Khodjent,Tajikistan
+Dar es Salaam,Dar es Salam,Tanzania
+Port of Spain,Port-d'Espagne,Trinidad and Tobago
+Ashgabat,Achgabat,Turkmenistan
+Bakhmut,Bakhmout,Ukraine
+Berdyansk,Berdiansk,Ukraine
+Cherkasy,Tcherkassy,Ukraine
+Chernihiv,Tchernihiv,Ukraine
+Chernivtsi,Tchernivtsi,Ukraine
+Chortkiv,Tchortkiv,Ukraine
+Hlukhiv,Hloukhiv,Ukraine
+Izmayil,Izmaïl,Ukraine
+Kamyanets-Podilskyi,Kamianets-Podilskyï,Ukraine
+Kamyanske,Kamianské,Ukraine
+Khmelnytskyi,Khmelnytskyï,Ukraine
+Kolomyya,Kolomyia,Ukraine
+Kremenchuk,Krementchouk,Ukraine
+Kremenets,Kréménets,Ukraine
+Kropyvnytskyi,Kropyvnytskyï,Ukraine
+Kryvyi Rih,Kryvyï Rih,Ukraine
+Luhansk,Louhansk,Ukraine
+Lutsk,Loutsk,Ukraine
+Mariupol,Marioupol,Ukraine
+Mukachevo,Moukatchévo,Ukraine
+Mykolayiv,Mykolaïv,Ukraine
+Nizhyn,Nijyn,Ukraine
+Oleksandriia,Oleksandriïa,Ukraine
+Sevastopol,Sébastopol,Ukraine
+Sumy,Soumy,Ukraine
+Tulchyn,Toultchyn,Ukraine
+Uman,Ouman,Ukraine
+Uzhhorod,Oujhorod,Ukraine
+Zaporizhzhya,Zaporijjia,Ukraine
+Zhytomyr,Jytomyr,Ukraine
+Abu Dhabi,Abou Dabi,United Arab Emirates
+Al Ain,Al-Aïn,United Arab Emirates
+Dubai,Dubaï,United Arab Emirates
+Ras al-Khaimah,Ras el Khaïmah,United Arab Emirates
+Sharjah,Charjah,United Arab Emirates
+Dover,Douvres,United Kingdom
+Edinburgh,Édimbourg,United Kingdom
+London,Londres,United Kingdom
+Baton Rouge,Bâton-Rouge,United States
+New Orleans,La Nouvelle-Orléans,United States
+Philadelphia,Philadelphie,United States
+Sault Ste. Marie,Sault-Sainte-Marie,United States
+St. Louis,Saint-Louis,United States
+Bukhara,Boukhara,Uzbekistan
+Chirchiq,Tchirtchik,Uzbekistan
+Fergana,Ferghana,Uzbekistan
+Jizzakh,Djizak,Uzbekistan
+Navoiy,Navoï,Uzbekistan
+Nukus,Noukous,Uzbekistan
+Qarshi,Karchi,Uzbekistan
+Samarkand,Samarcande,Uzbekistan
+Tashkent,Tachkent,Uzbekistan
+Urgench,Ourguentch,Uzbekistan
+Port Vila,Port-Vila,Vanuatu
+Vatican City,Cité du Vatican,Vatican City
+Hanoi,Hanoï,Vietnam
+Ho Chi Minh City,Hô-Chi-Minh-Ville,Vietnam
+Taiz,Taëz,Yemen

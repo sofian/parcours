@@ -205,3 +205,5 @@ See [`ROADMAP.md`](ROADMAP.md) for what comes next, in order, cut into slices. [
 ## License
 
 GNU General Public License v3.0 — see [`LICENSE`](LICENSE).
+
+The French and English city names in [`parcours/data/cities.csv`](parcours/data/cities.csv) come from [GeoNames](https://www.geonames.org), under the [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) license, with corrections. Which cities are listed depends on the [Research Organization Registry](https://ror.org) (CC0). `tools/build_cities.py` rebuilds the table.
