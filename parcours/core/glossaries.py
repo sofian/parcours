@@ -75,6 +75,11 @@ class Glossaries:
         said otherwise, rather than words to translate."""
         return _fold(glossary) in (COUNTRY, CITY) or self.provider(glossary) is not None
 
+    def is_closed(self, glossary: str) -> bool:
+        """Whether its values all come from a list, so that any other is
+        likely a mistake."""
+        return _fold(glossary) == COUNTRY
+
     def _found(self, glossary: str, value: str, country: str) -> dict | None:
         """`{"en", "fr"}` for a known value, either side possibly blank."""
         glossary, typed, value = _fold(glossary), value.strip(), _fold(value)
@@ -125,9 +130,13 @@ class Glossaries:
         return resolved
 
 
-def load_glossaries(data_dir: Path, schemas: dict[str, CategorySchema]) -> Glossaries:
+def load_glossaries(data_dir: Path, schemas: dict[str, CategorySchema], required: bool = True) -> Glossaries:
+    """A missing `translations.csv` raises FileNotFoundError, or counts as
+    empty when it isn't `required`."""
     provided = {
         schema.provides.glossary: (schema, load_category_rows(data_dir, schema.name))
         for schema in schemas.values() if schema.provides
     }
-    return Glossaries(load_translations(translations_csv_path(data_dir)), provided)
+    path = translations_csv_path(data_dir)
+    translations = load_translations(path) if required or path.is_file() else TranslationsTable([])
+    return Glossaries(translations, provided)

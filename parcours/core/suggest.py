@@ -9,10 +9,11 @@ from collections import Counter
 from pathlib import Path
 
 from .data import load_category_rows
+from .glossaries import load_glossaries
 from .schema import CategorySchema
-from .translations import load_translations, translations_csv_path
 
-_SIMILAR = 0.85
+_SIMILAR = 0.85   # enough to ask about while typing
+_ALIKE = 0.9      # enough to report in entries already written
 
 
 def split_values(value: str | None) -> list[str]:
@@ -39,7 +40,7 @@ class KnownValues:
         self._schemas = schemas
         self._rows: dict[str, list[dict]] = {}
         self._values: dict[tuple[str, str], list[str]] = {}
-        self._translations = None
+        self._glossaries = None
 
     def suggests(self, schema: CategorySchema, name: str) -> bool:
         spec = schema.get_field(name)
@@ -63,7 +64,9 @@ class KnownValues:
             return list(dict.fromkeys(used + self._titles(spec.titles_in)))
         if spec.glossary:
             used = self._used(lambda f: f.glossary == spec.glossary)
-            return list(dict.fromkeys(used + self._looked_up(spec.glossary) + self._glossary_ids(spec.glossary)))
+            if self._glossaries is None:
+                self._glossaries = load_glossaries(self._data_dir, self._schemas, required=False)
+            return list(dict.fromkeys(used + self._glossaries.known_values(spec.glossary)))
         base = spec.name[:-3] if spec.name.endswith(("_en", "_fr")) else spec.name
         names = schema.source_fields(base)
         return self._used(lambda f: f.name in names, categories=[schema])
@@ -89,21 +92,6 @@ class KnownValues:
             return []
         titles = [(row.get(name) or "").strip() for row in self._category_rows(category) for name in schema.title_fields()]
         return [title for title in titles if title and ";" not in title]
-
-    def _looked_up(self, glossary: str) -> list[str]:
-        """Keys of the categories a field with this glossary looks up
-        (a grant's `funder` is the key of an `organizations` row)."""
-        tables = {
-            lookup.table: None for schema in self._schemas.values() for lookup in schema.lookups
-            if (spec := schema.get_field(lookup.match)) and spec.glossary == glossary
-        }
-        return [row["id"] for table in tables for row in self._category_rows(table) if row.get("id")]
-
-    def _glossary_ids(self, glossary: str) -> list[str]:
-        if self._translations is None:
-            path = translations_csv_path(self._data_dir)
-            self._translations = load_translations(path).all() if path.is_file() else []
-        return [entry.id for entry in self._translations if entry.category.casefold() == glossary.casefold() and entry.id]
 
 
 def matching(text: str, values: list[str], limit: int = 8) -> list[str]:
@@ -137,6 +125,26 @@ def similar(text: str, values: list[str]) -> list[str]:
         if matcher.quick_ratio() >= _SIMILAR and matcher.ratio() >= _SIMILAR:
             scores[value] = matcher.ratio()
     return sorted(scores, key=scores.get, reverse=True)[:3]
+
+
+def alike(values: list[str]) -> list[tuple[str, str]]:
+    """Pairs of values that may be one thing written two ways: the same
+    but for case, accents or punctuation, or nearly so. Values that differ
+    only by digits are not."""
+    texts = [(" ".join(sorted(_fold(value))), _without_digits(value)) for value in values]
+    pairs = []
+    for i, (text, letters) in enumerate(texts):
+        matcher = difflib.SequenceMatcher(None, b=text)
+        for j in range(i + 1, len(values)):
+            other, other_letters = texts[j]
+            if text != other:
+                if letters == other_letters:
+                    continue
+                matcher.set_seq1(other)
+                if min(matcher.real_quick_ratio(), matcher.quick_ratio()) < _ALIKE or matcher.ratio() < _ALIKE:
+                    continue
+            pairs.append((values[i], values[j]))
+    return pairs
 
 
 def filled_value(schema: CategorySchema, rows: list[dict], name: str, entry: dict) -> str | None:
