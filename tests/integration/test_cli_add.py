@@ -2,6 +2,7 @@ import pytest
 from typer.testing import CliRunner
 
 from parcours.cli.main import app
+from parcours.cli.wizard import ask_additions
 
 from key_fixtures import git, ids_of, key_repo, last_message, rows_of
 
@@ -282,3 +283,34 @@ def test_plain_edit_asks_only_about_a_changed_value(names_repo):
     assert "has no translation" not in result.stdout
     assert "Edited shows entry s1, with organization NEW." in result.stdout
     assert _last(names_repo, "labs") == "NEW,New Lab,,"
+
+
+def test_plain_add_translates_a_word_with_a_semicolon(names_repo):
+    result = runner.invoke(app, ["add", "shows", "--plain"], input="s2\n\nJuror; chair\ny\n\nJury\ny\n")
+    assert result.exit_code == 0, result.stdout
+    assert _last(names_repo, "translations") == "Juror; chair,role,Juror; chair,Jury"
+
+
+@pytest.mark.parametrize("command, answers", [
+    (["add", "shows", "--plain"], "s2\n\nJuror\ny\n\nJury\ny\n"),
+    (["edit", "shows", "--search", "Galerie", "--plain"], "1\n\n\nJuror\ny\n\nJury\ny\n"),
+])
+@pytest.mark.parametrize("name, row, saved", [("translations", "Juror,role,Theirs,Le leur", True), ("shows", "S2,,", False)])
+def test_plain_questions_survive_a_row_added_meanwhile(names_repo, monkeypatch, command, answers, name, row, saved):
+    path = names_repo / "entries" / f"{name}.csv"
+
+    def ask_then_meanwhile(*args, **kwargs):
+        additions = ask_additions(*args, **kwargs)
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(row + "\n")
+        return additions
+
+    monkeypatch.setattr("parcours.cli.main.ask_additions", ask_then_meanwhile)
+    result = runner.invoke(app, command, input=answers)
+    assert result.exception is None or isinstance(result.exception, SystemExit), result.exception
+    if command[0] == "edit" and name == "shows":
+        return   # its key isn't the one taken
+    assert "already used" in result.stdout
+    shows = (names_repo / "entries" / "shows.csv").read_text(encoding="utf-8")
+    assert ("Juror" in shows) == saved and (result.exit_code == 0) == saved
+    assert path.read_text(encoding="utf-8").count("Juror,role") == (name == "translations")

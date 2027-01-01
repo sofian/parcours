@@ -748,10 +748,14 @@ class EntryForm(App[FormResult | None]):
         key_changed = self.context.schema.key is not None and self._key_typed and self.control("id").value != self._first_key
         return pending or key_changed or bool(self._additions) or any(control_value(self.control(name)) != value for name, value in self._start.items())
 
+    def action_cancel(self) -> None:
+        # Checked before the worker starts: an exclusive one stops the
+        # worker that waits for the question on screen.
+        if not self._busy():
+            self._cancel()
+
     @work(exclusive=True)
-    async def action_cancel(self) -> None:
-        if self._busy():
-            return
+    async def _cancel(self) -> None:
         if self._changed():
             answer = await self.push_screen_wait(Ask("Leave without saving?", [("stay", "Keep editing"), ("leave", "Leave")]))
             if answer == "stay":

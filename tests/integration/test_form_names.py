@@ -309,3 +309,26 @@ def test_the_panel_fits_a_small_terminal(repo):
         for part in ("New organization: Example Hall", "Name (en)", "Name (fr)", "Type", "Add", "Skip"):
             assert part in text
     drive(make(repo), scenario, size=(80, 24))
+
+
+def test_a_word_with_a_semicolon_can_be_translated_and_saved(repo):
+    async def scenario(form, pilot):
+        form.go_to("role")
+        await type_text(pilot, "Juror; chair")
+        await press(pilot, "down", "ctrl+s", "ctrl+s")
+    drive(make(repo, {"title_en": "Void"}), scenario)
+    assert lines(repo, "translations")[-1] == "Juror; chair,role,Juror; chair,Juror; chair"
+    assert lines(repo, "shows")[-1] == "void,Void,,Juror; chair,,"
+
+
+def test_ctrl_q_over_the_panel_loses_nothing(repo):
+    async def scenario(form, pilot):
+        form.go_to("venue")
+        await type_text(pilot, "NEW")
+        await press(pilot, "f3")
+        await type_text(pilot, "New Lab")
+        await press(pilot, "ctrl+q", "ctrl+s")
+        assert form.note("venue") == "New organization, with its names. F3 changes them"
+        await press(pilot, "ctrl+s")
+    drive(make(repo, {"title_en": "Void"}), scenario)
+    assert lines(repo, "labs")[-1].startswith("NEW,New Lab")

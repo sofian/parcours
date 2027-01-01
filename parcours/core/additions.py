@@ -117,7 +117,9 @@ def rows_to_add(data_dir: Path, additions: Iterable[Addition]) -> list[NewRows]:
             target = files.setdefault(path, NewRows(path, schema.field_names(), []))
             same = [*load_category_rows(data_dir, name.category), *target.rows]
             row = {"id": name.value, **addition.values}
-        problem = key_problem(name.value, [r["id"] for r in same])
+        # Only a name is a key: a word may hold a ';'.
+        taken = next((r["id"] for r in same if (r["id"] or "").casefold() == name.value.casefold()), None)
+        problem = f"'{taken}' is already used." if taken else name.category and key_problem(name.value, [])
         if problem:
             raise NameTaken(f"{path.name}: {problem}")
         target.rows.append(row)

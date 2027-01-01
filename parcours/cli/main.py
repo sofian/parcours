@@ -36,6 +36,7 @@ from ..core.entries import (
     EntryNotFound,
     FileOpenElsewhere,
     InvalidKey,
+    NameRefused,
     add_entry,
     check_exists_once,
     delete_entry,
@@ -1457,6 +1458,28 @@ def _ask_additions(
     return ask_additions(schema, schemas, vocab, glossaries, KnownValues(data_dir, schemas), values, original)
 
 
+def _write_or_exit(
+    data_dir: Path, schema: CategorySchema, values: dict, additions: list[Addition], write: Callable,
+) -> tuple[dict, list[str], list[Addition]]:
+    """Saves the answers to plain questions. A name that got its row since
+    it was asked about is used as it is."""
+    while True:
+        dirty = dirty_files(data_dir, schema, values, additions)
+        try:
+            return write(additions), dirty, additions
+        except NameRefused as exc:
+            typer.echo(f"{exc} Using it as it is.")
+            glossaries = load_glossaries(data_dir, _load_schemas_or_exit(data_dir), required=False)
+            left = [a for a in additions if not glossaries.is_known(a.name.glossary, a.name.value)]
+            additions = left if len(left) < len(additions) else []
+        except InvalidKey as exc:
+            typer.echo(f"Nothing written: {exc}")
+            raise typer.Exit(code=1)
+        except CommitFailed as exc:
+            typer.echo(f"Row written, but the commit failed: {exc}")
+            raise typer.Exit(code=1)
+
+
 def _echo_written(verb: str, category: str, row_id: str, dirty: list[str], additions: list[Addition]) -> None:
     done = f"{verb} {category} entry {row_id}"
     if additions:
@@ -1506,12 +1529,9 @@ def add(
         typer.echo("Aborted, nothing written.")
         raise typer.Exit(code=0)
 
-    dirty = dirty_files(data_dir, schema, values, additions)
-    try:
-        row = add_entry(data_dir, schema, values, key=key, additions=additions)
-    except CommitFailed as exc:
-        typer.echo(f"Row written, but the commit failed: {exc}")
-        raise typer.Exit(code=1)
+    row, dirty, additions = _write_or_exit(
+        data_dir, schema, values, additions, lambda new: add_entry(data_dir, schema, values, key=key, additions=new),
+    )
     _echo_written("Added", category, row["id"], dirty, additions)
 
 
@@ -1569,12 +1589,10 @@ def edit(
         typer.echo("Aborted, nothing written.")
         raise typer.Exit(code=0)
 
-    dirty = dirty_files(data_dir, schema, values, additions)
-    try:
-        updated = edit_entry(data_dir, schema, row["id"], values, new_id=key, additions=additions)
-    except CommitFailed as exc:
-        typer.echo(f"Row written, but the commit failed: {exc}")
-        raise typer.Exit(code=1)
+    updated, dirty, additions = _write_or_exit(
+        data_dir, schema, values, additions,
+        lambda new: edit_entry(data_dir, schema, row["id"], values, new_id=key, additions=new),
+    )
     _echo_written("Edited", category, updated["id"], dirty, additions)
     if row["id"] and updated["id"] != row["id"]:
         _warn_references(data_dir, category, {row["id"]: updated["id"]})
