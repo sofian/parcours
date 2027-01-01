@@ -212,10 +212,10 @@ def _run_lint_fix_interactive(data_dir: Path, issues: list) -> None:
     field(s) actually flagged rather than the whole schema (see SPECS.md-
     adjacent design discussion: bulk-fixing 40+ rows through the full
     add/edit wizard would mean re-confirming every untouched field too).
-    Glossary warnings get an inline `parco translation add`-equivalent
-    instead of a row edit, since the value itself isn't wrong — it just
-    has no translation yet. Repo-wide `translations.csv`-completeness
-    issues have no row to edit, so they're listed at the end instead."""
+    A word with no translation gets an inline `parco translation
+    add`-equivalent instead of a row edit, since the value itself isn't
+    wrong. Issues of `translations.csv` itself have no row to edit, so
+    they're listed at the end instead."""
     repo_wide = [i for i in issues if i.category == "translations"]
     row_issues = [i for i in issues if i.category != "translations"]
 
@@ -281,7 +281,7 @@ def _run_lint_fix_interactive(data_dir: Path, issues: list) -> None:
             for issue in groups[(category, row_id)]:
                 field_spec = schema.get_field(issue.field) if issue.field else None
 
-                if issue.severity == "warning" and field_spec is not None and field_spec.glossary:
+                if issue.kind == "untranslated":
                     translations_path = translations_csv_path(data_dir)
                     translations = load_translations(translations_path) if translations_path.is_file() else None
                     value = row.get(issue.field, "")
@@ -367,7 +367,7 @@ def _run_lint_fix_interactive(data_dir: Path, issues: list) -> None:
         )
 
     if repo_wide:
-        typer.echo(f"\n{len(repo_wide)} translation-completeness issue(s) need `parco translation edit ...`:")
+        typer.echo(f"\n{len(repo_wide)} issue(s) in translations.csv need `parco translation edit` or `parco translation delete`:")
         for issue in repo_wide:
             typer.echo(f"  {issue.category}[{issue.row_id}].{issue.field}: {issue.message}")
 
@@ -1829,12 +1829,12 @@ def import_ccv(
 
 translation_app = typer.Typer(
     no_args_is_help=True,
-    help="Manage translations.csv: UI section titles and content glossaries (e.g. place names)."
+    help="Manage translations.csv: section titles, labels, and words such as roles and programs."
 )
 app.add_typer(translation_app, name="translation")
 
 _CATEGORY_HELP = (
-    "The translations.csv category this belongs to (e.g. 'section' or 'city') "
+    "The translations.csv category this belongs to (e.g. 'section' or 'role') "
     "— not a data category like 'publications'."
 )
 
@@ -1848,6 +1848,10 @@ def translation_add(
 ):
     """Add a new translation entry to translations.csv."""
     data_dir = _find_repo_or_exit()
+    for schema in _load_schemas_or_exit(data_dir).values():
+        if schema.provides and schema.provides.glossary.casefold() == category.casefold():
+            typer.echo(f"'{category}' names are kept in {schema.name}: run `parco add {schema.name}`.")
+            raise typer.Exit(code=2)
 
     if en is None:
         en = typer.prompt("en ([Enter] to skip)", default="", show_default=False)

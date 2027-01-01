@@ -245,3 +245,36 @@ def test_fix_writes_readable_ids_and_reports_missing_given_keys(tmp_path, monkey
     assert result.exit_code == 1
     assert ids_of(repo, "shows") == ["absences-2009"]
     assert "type its key in entries/press.csv" in result.stdout
+
+
+def test_fix_interactive_asks_for_the_field_of_a_name_that_looks_wrong(tmp_path, monkeypatch):
+    repo = _setup_data_repo(tmp_path)
+    (repo / "categories" / "widgets.yaml").write_text("""
+name: widgets
+fields:
+  - {name: id, generated: true}
+  - {name: city, glossary: city}
+  - {name: country, glossary: country}
+""", encoding="utf-8")
+    (repo / "entries" / "widgets.csv").write_text(
+        "id,city,country\nw1,Exempleville,Canada\nw2,Exempleville,Canada\nw3,Exemplevile,Canda\n", encoding="utf-8")
+    monkeypatch.chdir(repo)
+    _mock_git(monkeypatch)
+
+    result = runner.invoke(app, ["lint", "--fix-interactive"], input="f\nCanada\nf\nExempleville\ny\n")
+
+    assert result.exit_code == 0, result.stdout
+    assert "1 row(s) fixed" in result.stdout and "0 translation(s) added" in result.stdout
+    assert (repo / "entries" / "widgets.csv").read_text(encoding="utf-8").splitlines()[-1] == "w3,Exempleville,Canada"
+    assert runner.invoke(app, ["lint"]).stdout.strip() == "No lint issues found."
+
+
+def test_fix_interactive_names_the_command_for_a_leftover_translation(tmp_path, monkeypatch):
+    repo = _setup_data_repo(tmp_path)
+    (repo / "categories" / "labs.yaml").write_text(
+        "name: labs\nkey: given\nprovides: {glossary: organization, name: name}\n"
+        "fields: [{name: id, generated: true}, {name: name_en}, {name: name_fr}]\n", encoding="utf-8")
+    (repo / "entries" / "translations.csv").write_text("id,category,en,fr\nEXL,organization,Lab,Labo\n", encoding="utf-8")
+    monkeypatch.chdir(repo)
+    result = runner.invoke(app, ["lint", "--fix-interactive"])
+    assert "belongs in labs.csv" in result.stdout and "parco translation delete" in result.stdout
