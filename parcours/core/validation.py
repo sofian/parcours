@@ -18,7 +18,8 @@ class LintIssue:
     message: str
     severity: str = "error"
     # Or "missing": blank where a value is needed; or "untranslated": a
-    # word with no translation, which isn't wrong in itself.
+    # word with no translation, which isn't wrong in itself; or "spelling":
+    # a name written in another way elsewhere, to settle for every entry.
     kind: str = "invalid"
 
 

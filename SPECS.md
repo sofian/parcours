@@ -206,7 +206,7 @@ last (`2010-03`–`2010-03` → 2010-03-01 to 2010-03-31; `2011`–`2011` →
 2011-01-01 to 2011-12-31; `2024-02` as an end → 2024-02-29). The CSV
 keeps what you entered; the full date is only inferred when read
 (`core/dates.py`'s `inferred_start`/`inferred_end`).
-Every date question (`--plain`, `lint --fix-interactive`) shows the accepted
+Every date question (`--plain`, `lint --fix`) shows the accepted
 shapes for that field's floor — e.g. `start_date (YYYY-MM or
 YYYY-MM-DD)` — pre-fills today at that precision, and rejects a malformed
 (`06-09-18`), impossible (`2018-13`) or too-imprecise answer on the spot
@@ -444,8 +444,11 @@ give, hand-chosen ones included, since the old values are gone, then asks
 to apply all, choose one by one, or stop.
 
 Every change of an existing `id` goes through `entries._with_new_ids`.
-Nothing propagates yet: renaming a row other categories look up warns how
-many entries still refer to the old key. Several rows sharing an id (only
+Renaming a row whose names other categories show (an organization) offers
+to change it in their entries too, in the same commit, and to merge it with
+the row that already has the new name (`core/spellings.py`'s `unify`).
+Otherwise, or when not on a terminal, it warns how many entries still refer
+to the old key. Several rows sharing an id (only
 possible by hand-editing the CSV) are refused by `edit`, `rename` and
 `delete`, and reported by lint.
 
@@ -1898,12 +1901,10 @@ Amounts can be converted to a reporting currency, mainly for statistics.
   profile's `filter`, `stats --by`) ignores case and accents
   (`core/text.py`'s `fold`), so spellings never split a result. A total
   shows the spelling of the name's own row, else the most used one. `parco
-  unify` then cleans the data: it lists each name or word written in
-  several ways (the same but for case and accents, then those much alike),
-  asks which to keep, and writes it in every entry, in one commit per
-  answer. `parco unify <glossary> <old> <new>` does it for two given ones,
-  which also merges or renames their rows in `organizations.csv` or
-  `translations.csv`. Fields with a `vocab:` and entry keys are left alone.
+  lint` reports a name or word written in several ways (the same but for
+  case and accents, or much alike), and `lint --fix` asks once which to
+  keep, then writes it in every entry (see Validation). Fields with a
+  `vocab:` are left alone.
 - **Managing translations:** `translations.csv` has no `categories/*.yaml`
   schema (it's a fixed shape: `id, category, en, fr`), so it gets its own
   small command group rather than reusing `add`/`edit`/`delete`/`list`:
@@ -3021,7 +3022,7 @@ open on a terminal. Every field is on one screen, in the schema's order.
 
 **Plain questions** (`cli/wizard.py`): `--plain` asks one question at a time
 instead, as `add` and `edit` do by themselves when input or output is not
-a terminal, or when `TERM` is `dumb`. `init` and `lint --fix-interactive`
+a terminal, or when `TERM` is `dumb`. `init` and `lint --fix`
 always use them.
 
 - Fields come in declared order, then `weight`, `comment` and the key (first
@@ -3228,12 +3229,16 @@ a category at all.
 ```
 parco lint                # check all tables
 parco lint <category>      # check one table
-parco lint --fix           # only unambiguous fixes (e.g. whitespace) — never guesses vocab/translation values
+parco lint --fix           # fix: what is certain, then one question per problem
 ```
-`--fix` currently generates an `id` for every row that has none (rows
-typed straight into a CSV) and reports `key: given` rows, whose key must
-be typed. It never renames. It commits each file it changed the way `add`
-does, then lints. `--fix-interactive` proposes a new key as `edit` does
+Plain `lint` changes nothing. `--fix` first does what needs no judgment: it
+generates an `id` for every row that has none (rows typed straight into a
+CSV) and reports `key: given` rows, whose key must be typed. On a terminal,
+it then asks about the rest: which spelling to keep for a name written in
+several ways (one question and one commit per name, for all its entries),
+then each invalid value, missing field and missing translation, entry by
+entry. Elsewhere (a script, CI) it asks nothing and prints what is left. It never renames. It commits each file it changed the way `add`
+does, then lints. The questions propose a new key as `edit` does
 when a fix changes what the key is built from. A CSV that is open in LibreOffice (a `.~lock.<name>#`
 next to it) is left alone and reported. Plain `lint` reports a row with
 no `id` as an error pointing at `--fix`.

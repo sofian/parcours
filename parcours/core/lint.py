@@ -71,9 +71,9 @@ def _check_spellings(
                 continue
             count = names[right].count
             message = (
-                f"'{wrong}' is also written '{right}': `parco unify` makes them one" if variants.certain
+                f"'{wrong}' is also written '{right}': `parco lint --fix` makes them one" if variants.certain
                 else f"'{wrong}' looks like '{right}', used {'once' if count == 1 else f'{count} times'}")
-            issues.append(LintIssue(category, *first[category], message, severity="warning"))
+            issues.append(LintIssue(category, *first[category], message, severity="warning", kind="spelling"))
     return issues
 
 

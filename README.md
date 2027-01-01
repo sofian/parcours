@@ -85,9 +85,12 @@ parco build --profile academic-en --format markdown   # one text file for an AI 
 parco translation add role Juror --en "Juror" --fr "Membre du jury"
 parco translation list
 
-# Give a name written in several ways one spelling, everywhere
-parco unify
-parco unify organization "SAT" "Société des arts technologiques"
+# Find problems, then fix them one question at a time (names written in several ways, missing translations, ...)
+parco lint
+parco lint --fix
+
+# Rename an organization, in the entries that use it too
+parco rename organizations SSHRC SSHRC-CRSH
 
 # Ad-hoc SQL, counts, and formatted citations
 parco query "SELECT status, count(*) FROM grants GROUP BY status"

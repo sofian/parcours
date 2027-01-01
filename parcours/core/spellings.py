@@ -125,6 +125,7 @@ def _merge_rows(rows: list[dict], old: set[str], new: str, same_kind) -> list[di
 
 def unify(
     data_dir: Path, schemas: dict[str, CategorySchema], glossaries: Glossaries, glossary: str, old: list[str], new: str,
+    message: str | None = None,
 ) -> Unified:
     """Writes `new` wherever a name of `old` is, and keeps one row for it,
     in one commit. Nothing is written when something is refused."""
@@ -163,5 +164,5 @@ def unify(
     for path, (fieldnames, rows) in files.items():
         write_all_rows(path, fieldnames, rows)
     if names:
-        git_commit(data_dir, names, f"Unified {glossary} names as {new}", bool(dirty))
+        git_commit(data_dir, names, message or f"Unified {glossary} names as {new}", bool(dirty))
     return Unified(entries, dirty)

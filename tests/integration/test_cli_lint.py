@@ -101,21 +101,28 @@ fields:
     assert "Montreal" in result.stdout
 
 
+def _on_terminal(monkeypatch):
+    monkeypatch.setattr("parcours.cli.main._can_ask", lambda: True)
+
+
 def _mock_git(monkeypatch):
     monkeypatch.setattr("parcours.core.entries.git_commit", lambda *a, **k: None)
     monkeypatch.setattr("parcours.core.entries.is_file_dirty", lambda *a, **k: False)
+    monkeypatch.setattr("parcours.core.spellings.git_commit", lambda *a, **k: None)
+    monkeypatch.setattr("parcours.core.spellings.is_file_dirty", lambda *a, **k: False)
     monkeypatch.setattr("parcours.core.translations.git_commit", lambda *a, **k: None)
     monkeypatch.setattr("parcours.core.translations.is_file_dirty", lambda *a, **k: False)
     monkeypatch.setattr("parcours.cli.main.is_file_dirty", lambda *a, **k: False)
 
 
-def test_fix_interactive_fixes_a_blank_required_field(tmp_path, monkeypatch):
+def test_fix_asks_fixes_a_blank_required_field(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
     (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,,draft\n", encoding="utf-8")
     monkeypatch.chdir(repo)
     _mock_git(monkeypatch)
 
-    result = runner.invoke(app, ["lint", "--fix-interactive"], input="\nNew Title\ny\n")
+    _on_terminal(monkeypatch)
+    result = runner.invoke(app, ["lint", "--fix"], input="\nNew Title\ny\n")
 
     assert result.exit_code == 0, result.stdout
     assert "1 row(s) fixed" in result.stdout
@@ -123,7 +130,7 @@ def test_fix_interactive_fixes_a_blank_required_field(tmp_path, monkeypatch):
     assert "New Title" in content
 
 
-def test_fix_interactive_adds_a_translation_for_a_glossary_warning(tmp_path, monkeypatch):
+def test_fix_asks_adds_a_translation_for_a_glossary_warning(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
     (repo / "categories" / "widgets.yaml").write_text("""
 name: widgets
@@ -140,7 +147,8 @@ fields:
     monkeypatch.chdir(repo)
     _mock_git(monkeypatch)
 
-    result = runner.invoke(app, ["lint", "--fix-interactive"], input="\nMontreal\nMontréal\n")
+    _on_terminal(monkeypatch)
+    result = runner.invoke(app, ["lint", "--fix"], input="\nMontreal\nMontréal\n")
 
     assert result.exit_code == 0, result.stdout
     assert "1 translation(s) added" in result.stdout
@@ -151,13 +159,14 @@ fields:
     assert "Montreal" in widgets
 
 
-def test_fix_interactive_skip_leaves_the_issue_unresolved(tmp_path, monkeypatch):
+def test_fix_asks_skip_leaves_the_issue_unresolved(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
     (repo / "entries" / "widgets.csv").write_text("id,title_en,status\nwidget-1,,draft\n", encoding="utf-8")
     monkeypatch.chdir(repo)
     _mock_git(monkeypatch)
 
-    result = runner.invoke(app, ["lint", "--fix-interactive"], input="s\n")
+    _on_terminal(monkeypatch)
+    result = runner.invoke(app, ["lint", "--fix"], input="s\n")
 
     assert result.exit_code == 0, result.stdout
     assert "0 row(s) fixed, 1 issue(s) skipped" in result.stdout
@@ -165,7 +174,7 @@ def test_fix_interactive_skip_leaves_the_issue_unresolved(tmp_path, monkeypatch)
     assert "widget-1,,draft" in content
 
 
-def test_fix_interactive_quit_stops_processing_remaining_rows(tmp_path, monkeypatch):
+def test_fix_asks_quit_stops_processing_remaining_rows(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
     (repo / "entries" / "widgets.csv").write_text(
         "id,title_en,status\nwidget-1,,draft\nwidget-2,,draft\n", encoding="utf-8"
@@ -173,7 +182,8 @@ def test_fix_interactive_quit_stops_processing_remaining_rows(tmp_path, monkeypa
     monkeypatch.chdir(repo)
     _mock_git(monkeypatch)
 
-    result = runner.invoke(app, ["lint", "--fix-interactive"], input="q\n")
+    _on_terminal(monkeypatch)
+    result = runner.invoke(app, ["lint", "--fix"], input="q\n")
 
     assert result.exit_code == 0, result.stdout
     content = (repo / "entries" / "widgets.csv").read_text(encoding="utf-8")
@@ -209,31 +219,35 @@ def test_fix_reports_a_file_left_alone_because_it_is_open(tmp_path, monkeypatch)
     assert "widgets.csv is open in another program" in result.stdout
 
 
-def test_fix_interactive_proposes_a_new_key_like_edit(tmp_path, monkeypatch):
+def test_fix_asks_proposes_a_new_key_like_edit(tmp_path, monkeypatch):
     repo = key_repo(tmp_path, monkeypatch, shows="void,Void,,,Oboro,\n")
-    result = runner.invoke(app, ["lint", "--fix-interactive"], input="f\n2009\n\ny\n")
+    _on_terminal(monkeypatch)
+    result = runner.invoke(app, ["lint", "--fix"], input="f\n2009\n\ny\n")
     assert result.exit_code == 0, result.stdout
     assert "Key: void → void-2009" in result.stdout
     assert rows_of(repo, "shows") == ["void-2009,Void,,,Oboro,2009"]
 
 
-def test_fix_interactive_asks_no_key_when_it_still_fits(tmp_path, monkeypatch):
+def test_fix_asks_no_key_when_it_still_fits(tmp_path, monkeypatch):
     repo = key_repo(tmp_path, monkeypatch, shows="void-2009,Void,,,,2009\n")
-    result = runner.invoke(app, ["lint", "--fix-interactive"], input="f\nOboro\ny\n")
+    _on_terminal(monkeypatch)
+    result = runner.invoke(app, ["lint", "--fix"], input="f\nOboro\ny\n")
     assert result.exit_code == 0, result.stdout
     assert rows_of(repo, "shows") == ["void-2009,Void,,,Oboro,2009"]
 
 
-def test_fix_interactive_asks_for_another_key_when_two_differ_only_by_case(tmp_path, monkeypatch):
+def test_fix_asks_for_another_key_when_two_differ_only_by_case(tmp_path, monkeypatch):
     repo = key_repo(tmp_path, monkeypatch, press="exemple2024,A\nExemple2024,B\n")
-    result = runner.invoke(app, ["lint", "--fix-interactive"], input="f\nexemple2025\ny\n")
+    _on_terminal(monkeypatch)
+    result = runner.invoke(app, ["lint", "--fix"], input="f\nexemple2025\ny\n")
     assert result.exit_code == 0, result.stdout
     assert ids_of(repo, "press") == ["exemple2024", "exemple2025"]
 
 
-def test_fix_interactive_leaves_a_duplicated_id_to_the_csv(tmp_path, monkeypatch):
+def test_fix_asks_leaves_a_duplicated_id_to_the_csv(tmp_path, monkeypatch):
     repo = key_repo(tmp_path, monkeypatch, shows="twice,Void,Vide,,Oboro,2009\ntwice,Vide,,,Avatar,2010\n")
-    result = runner.invoke(app, ["lint", "--fix-interactive"], input="")
+    _on_terminal(monkeypatch)
+    result = runner.invoke(app, ["lint", "--fix"], input="")
     assert result.exit_code == 0, result.stdout
     assert "entries/shows.csv" in result.stdout
     assert ids_of(repo, "shows") == ["twice", "twice"]
@@ -247,7 +261,7 @@ def test_fix_writes_readable_ids_and_reports_missing_given_keys(tmp_path, monkey
     assert "type its key in entries/press.csv" in result.stdout
 
 
-def test_fix_interactive_asks_for_the_field_of_a_name_that_looks_wrong(tmp_path, monkeypatch):
+def test_fix_asks_for_the_field_of_a_name_that_looks_wrong(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
     (repo / "categories" / "widgets.yaml").write_text("""
 name: widgets
@@ -261,7 +275,8 @@ fields:
     monkeypatch.chdir(repo)
     _mock_git(monkeypatch)
 
-    result = runner.invoke(app, ["lint", "--fix-interactive"], input="f\nCanada\nf\nExempleville\ny\n")
+    _on_terminal(monkeypatch)
+    result = runner.invoke(app, ["lint", "--fix"], input="1\nf\nCanada\ny\n")
 
     assert result.exit_code == 0, result.stdout
     assert "1 row(s) fixed" in result.stdout and "0 translation(s) added" in result.stdout
@@ -269,12 +284,28 @@ fields:
     assert runner.invoke(app, ["lint"]).stdout.strip() == "No lint issues found."
 
 
-def test_fix_interactive_names_the_command_for_a_leftover_translation(tmp_path, monkeypatch):
+def test_fix_asks_names_the_command_for_a_leftover_translation(tmp_path, monkeypatch):
     repo = _setup_data_repo(tmp_path)
     (repo / "categories" / "labs.yaml").write_text(
         "name: labs\nkey: given\nprovides: {glossary: organization, name: name}\n"
         "fields: [{name: id, generated: true}, {name: name_en}, {name: name_fr}]\n", encoding="utf-8")
     (repo / "entries" / "translations.csv").write_text("id,category,en,fr\nEXL,organization,Lab,Labo\n", encoding="utf-8")
     monkeypatch.chdir(repo)
-    result = runner.invoke(app, ["lint", "--fix-interactive"])
+    _on_terminal(monkeypatch)
+    result = runner.invoke(app, ["lint", "--fix"])
     assert "belongs in labs.csv" in result.stdout and "parco translation delete" in result.stdout
+
+
+def test_fix_asks_nothing_outside_a_terminal(tmp_path, monkeypatch):
+    repo = _setup_data_repo(tmp_path)
+    (repo / "entries" / "widgets.csv").write_text("id,title_en,status\n,A Widget,draft\nw2,,draft\n", encoding="utf-8")
+    monkeypatch.chdir(repo)
+    _mock_git(monkeypatch)
+    result = runner.invoke(app, ["lint", "--fix"])
+    assert result.exit_code == 1
+    assert "Generated 1 missing id(s)" in result.stdout and "ERROR: widgets[w2].title_en" in result.stdout
+    assert "[f]ix" not in result.stdout
+
+
+def test_fix_interactive_is_gone():
+    assert runner.invoke(app, ["lint", "--fix-interactive"]).exit_code == 2

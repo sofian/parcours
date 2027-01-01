@@ -429,7 +429,7 @@ def test_known_names_are_never_compared(tmp_path, shows, labs):
 def test_one_name_in_two_spellings_is_reported(tmp_path, shows, labs, translations, expected):
     row_id, field, message = expected
     assert _found(run_lint(_names_repo(tmp_path, shows, labs=labs, translations=translations))) == [
-        ("shows", row_id, field, f"{message}: `parco unify` makes them one")]
+        ("shows", row_id, field, f"{message}: `parco lint --fix` makes them one")]
 
 
 def test_a_category_filter_reports_only_its_own_entries(tmp_path):

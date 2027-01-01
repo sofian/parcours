@@ -102,7 +102,7 @@ def _ask_field(field: FieldSpec, vocab: dict, current: str | None, required: boo
 
 def ask_field_by_name(schema: CategorySchema, vocab: dict, field_name: str, current: str | None) -> str:
     """Prompts for a single named field, reusing the same vocab/date/plain
-    logic as the full wizard. Used by `parco lint --fix-interactive` to
+    logic as the full wizard. Used by `parco lint --fix` to
     correct just the field(s) lint flagged, without walking the whole row."""
     field = schema.get_field(field_name)
     return _ask_field(field, vocab, current)
@@ -113,7 +113,7 @@ def ask_group_fields(
 ) -> dict[str, str]:
     """Prompts for every field in a `require_one_of` group, re-looping
     until at least one is filled in. Shared by the full wizard
-    (`collect_field_values`) and `parco lint --fix-interactive`, which
+    (`collect_field_values`) and `parco lint --fix`, which
     targets just this group when a require_one_of issue is flagged."""
     prefill = prefill or {}
     values: dict[str, str] = {}

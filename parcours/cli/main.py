@@ -64,7 +64,7 @@ from ..core.init import (
     scaffold_repo,
 )
 from ..core.dates import InvalidDateError, inferred_end, inferred_start, parse_partial_date
-from ..core.keys import GIVEN, KeyConfigError, KeySettings, key_after_edit, key_config_errors
+from ..core.keys import GIVEN, KeyConfigError, KeySettings, key_after_edit, key_config_errors, key_problem
 from ..core.lint import ConfigError, run_lint
 from ..core.lookups import references
 from ..core.listing import ALL_FIELDS, UnknownListField, list_cells, list_columns
@@ -80,7 +80,7 @@ from ..core.rates import (
 )
 from ..core.repo import DataRepoNotFound, find_data_repo, load_repo_config
 from ..core.schema import CategorySchema, SchemaError, load_all_schemas
-from ..core.spellings import Use, find_variants, spelling_uses, unify as unify_spellings, with_one_spelling
+from ..core.spellings import Unified, Use, find_variants, spelling_uses, unify, with_one_spelling
 from ..core.stats import (
     STATISTICS, Measure, UnknownStatistic, UnknownStatsField, active_year_counts, aggregate_counts, group_key,
     has_end_date, number, overlaps_window, resolve_statistics, row_interval, row_year, summarize,
@@ -154,10 +154,7 @@ def _find_repo_or_exit() -> Path:
 def lint(
     category: str = typer.Argument(None, help="Only lint this category", autocompletion=complete_category),
     fix: bool = typer.Option(
-        False, "--fix", help="Apply the fixes that need no judgment (generate missing ids) before linting"
-    ),
-    fix_interactive: bool = typer.Option(
-        False, "--fix-interactive", help="Walk flagged rows one by one and fix them interactively"
+        False, "--fix", help="Generate missing ids, then, on a terminal, ask how to fix each problem"
     ),
 ):
     """Check category data against its schema, vocab, and translations."""
@@ -172,8 +169,12 @@ def lint(
         typer.echo(str(exc))
         raise typer.Exit(code=2)
 
-    if fix_interactive:
-        _run_lint_fix_interactive(data_dir, issues)
+    if fix and _can_ask():
+        if any(issue.kind == "spelling" for issue in issues):
+            if not _fix_spellings(data_dir, category):
+                return
+            issues = run_lint(data_dir, category_filter=category)
+        _fix_issues(data_dir, [issue for issue in issues if issue.kind != "spelling"])
         return
 
     if not issues:
@@ -215,7 +216,76 @@ def _ask_fix_choice(default: str = "f") -> str:
     return typer.prompt(prompt, default=default).strip().lower()[:1]
 
 
-def _run_lint_fix_interactive(data_dir: Path, issues: list) -> None:
+def _fix_spellings(data_dir: Path, category: str | None) -> bool:
+    """Asks about each name written in several ways, and uses the chosen
+    spelling in every entry. False when the user stops there."""
+    schemas = _load_schemas_or_exit(data_dir)
+    asked: set[tuple[str, frozenset]] = set()
+    while True:
+        # Read again after each answer, which may settle another one too.
+        glossaries = load_glossaries(data_dir, schemas, required=False)
+        uses = spelling_uses(data_dir, schemas, glossaries)
+        variants = next((
+            v for v in find_variants(uses, glossaries)
+            if (v.glossary, frozenset(v.spellings)) not in asked
+            and (category is None or any(category in uses[v.glossary][name].first for name in v.spellings))
+        ), None)
+        if variants is None:
+            return True
+        asked.add((variants.glossary, frozenset(variants.spellings)))
+        typer.echo(f"\n{variants.glossary}{'' if variants.certain else ' (maybe two different ones)'}:")
+        for number, name in enumerate(variants.spellings, start=1):
+            typer.echo(f"  {number}. {name} ({_describe_use(uses[variants.glossary][name])})")
+        choice = _ask_spelling(len(variants.spellings))
+        if choice is None:
+            return False
+        if choice:
+            kept = variants.spellings[choice - 1]
+            done = _unify_or_exit(data_dir, schemas, variants.glossary, [name for name in variants.spellings if name != kept], kept)
+            count = "1 entry" if done.entries == 1 else f"{done.entries} entries"
+            typer.echo(f"Now '{kept}' everywhere ({count} changed){_not_committed(done.dirty)}.")
+
+
+def _describe_use(use: Use) -> str:
+    count = "1 entry" if use.count == 1 else f"{use.count} entries"
+    return f"{count}, has its own row" if use.listed else count
+
+
+def _ask_spelling(count: int) -> int | None:
+    """The number to keep, 0 to leave them as they are, None to stop."""
+    while True:
+        answer = typer.prompt("Keep which one, by number ([Enter] to leave as is, q to quit)", default="", show_default=False).strip()
+        if answer.lower() == "q":
+            return None
+        if not answer:
+            return 0
+        if answer.isdecimal() and 1 <= int(answer) <= count:
+            return int(answer)
+        typer.echo(f"Type a number from 1 to {count}.")
+
+
+def _unify_or_exit(
+    data_dir: Path, schemas: dict[str, CategorySchema], glossary: str, old: list[str], new: str, message: str | None = None,
+) -> Unified:
+    try:
+        return unify(data_dir, schemas, load_glossaries(data_dir, schemas, required=False), glossary, old, new, message)
+    except (InvalidKey, FileOpenElsewhere) as exc:
+        typer.echo(str(exc))
+        raise typer.Exit(code=1)
+    except CommitFailed as exc:
+        typer.echo(f"Names written, but the commit failed: {exc}")
+        raise typer.Exit(code=1)
+
+
+def _not_committed(dirty: list[str]) -> str:
+    """What to add to a message when files had changes of their own."""
+    if not dirty:
+        return ""
+    have = "has" if len(dirty) == 1 else "have"
+    return f" (not committed — {' and '.join(dirty)} {have} other pending changes; run 'parco commit' when ready)"
+
+
+def _fix_issues(data_dir: Path, issues: list) -> None:
     """Walks lint issues one row at a time, prompting only for the
     field(s) actually flagged rather than the whole schema (see SPECS.md-
     adjacent design discussion: bulk-fixing 40+ rows through the full
@@ -1399,9 +1469,14 @@ def _reject_unknown_fields(schema: CategorySchema, prefill: dict[str, str]) -> N
     raise typer.Exit(code=2)
 
 
+def _can_ask() -> bool:
+    """True if there is someone to answer questions."""
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
 def _on_a_terminal() -> bool:
     """True if the full-screen form can be shown and used."""
-    return sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("TERM") != "dumb"
+    return _can_ask() and os.environ.get("TERM") != "dumb"
 
 
 class _EntryChanged(Exception):
@@ -1493,12 +1568,7 @@ def _echo_written(verb: str, category: str, row_id: str, dirty: list[str], addit
     done = f"{verb} {category} entry {row_id}"
     if additions:
         done += ", with " + " and ".join(f"{added.name.glossary} {added.name.value}" for added in additions)
-    if dirty:
-        done += (
-            f" (not committed — {' and '.join(dirty)} {'has' if len(dirty) == 1 else 'have'} other "
-            "pending changes; run 'parco commit' when ready)"
-        )
-    typer.echo(f"{done}.")
+    typer.echo(f"{done}{_not_committed(dirty)}.")
 
 
 @app.command(cls=CategoryHelpCommand, no_args_is_help=True, context_settings={"ignore_unknown_options": True, "allow_extra_args": True})
@@ -1637,6 +1707,37 @@ def _rename_or_exit(data_dir: Path, schema: CategorySchema, renames: dict[str, s
     _warn_references(data_dir, schema.name, renames)
 
 
+def _renamed_everywhere(data_dir: Path, schema: CategorySchema, old: str, new: str) -> bool:
+    """Renames an entry whose name others show, in those too, after asking.
+    False when it is an ordinary rename."""
+    rows = load_category_rows(data_dir, schema.name)
+    if old == new or key_problem(new, []) or sum(row.get("id") == old for row in rows) != 1:
+        return False   # left to the ordinary rename, which says why
+    schemas = _load_schemas_or_exit(data_dir)
+    used = [f"{count} {name} {'entry' if count == 1 else 'entries'}" for name, count in references(data_dir, schemas, schema.name, old).items()]
+    use = f"{' and '.join(used)} {'use' if len(used) > 1 or not used[0].startswith('1 ') else 'uses'} '{old}'." if used else ""
+    same = next((row["id"] for row in rows if row.get("id") != old and (row.get("id") or "").casefold() == new.casefold()), None)
+    if same:
+        typer.echo(f"'{same}' already has its own row. {use}".rstrip())
+        if not typer.confirm(f"Merge '{old}' into '{same}'{' everywhere' if used else ''}?", default=False):
+            typer.echo("Nothing written.")
+            raise typer.Exit(code=1)
+        done, new = f"Merged {schema.name} entry {old} into {same}", same
+    elif used:
+        typer.echo(use)
+        if not typer.confirm("Change it there too?", default=True):
+            return False
+        done = f"Renamed {schema.name} entry {old} to {new}"
+    else:
+        return False
+    glossary = schema.provides.glossary
+    uses = spelling_uses(data_dir, schemas, load_glossaries(data_dir, schemas, required=False))
+    spellings = [name for name in uses.get(glossary.casefold(), {}) if name.casefold() == old.casefold()]
+    result = _unify_or_exit(data_dir, schemas, glossary, [old, *spellings], new, done)
+    typer.echo(f"{done}{_not_committed(result.dirty)}.")
+    return True
+
+
 def _choose_renames(category: str, renames: dict[str, str]) -> tuple[dict[str, str], bool]:
     """Asks about each key; also says whether the user stopped there."""
     accepted: dict[str, str] = {}
@@ -1724,99 +1825,8 @@ def rename(
     schema = _load_schema_or_exit(data_dir, category)
     if auto:
         _rename_outdated(data_dir, [schema])
-    else:
+    elif not (schema.provides and _can_ask() and _renamed_everywhere(data_dir, schema, old, new.strip())):
         _rename_or_exit(data_dir, schema, {old: new})
-
-
-@app.command()
-def unify(
-    glossary: str = typer.Argument(None, help="What to unify: organization, role, city... (default: ask about everything)"),
-    old: str = typer.Argument(None, help="The spelling to replace"),
-    new: str = typer.Argument(None, help="The one to use everywhere instead"),
-):
-    """Give each name one spelling in every entry: asks about those written
-    in several ways, or replaces OLD with NEW."""
-    data_dir = _find_repo_or_exit()
-    schemas = _load_schemas_or_exit(data_dir)
-    if old is not None and new is None:
-        typer.echo("Give both the spelling to replace and the one to use.")
-        raise typer.Exit(code=2)
-    glossaries = load_glossaries(data_dir, schemas, required=False)
-    uses = spelling_uses(data_dir, schemas, glossaries)
-    if glossary is not None:
-        glossary = glossary.casefold()
-        if glossary not in uses:
-            typer.echo(f"No glossary '{glossary}' in use. There are: {', '.join(sorted(uses))}.")
-            raise typer.Exit(code=2)
-    if old is not None:
-        if old.strip() not in uses[glossary]:
-            typer.echo(f"No entry uses '{old}' as {glossary}.")
-            suggestions = close_matches(old, list(uses[glossary]))
-            if suggestions:
-                typer.echo(f"Did you mean: {', '.join(suggestions)}?")
-            raise typer.Exit(code=2)
-        _unify_or_exit(data_dir, schemas, glossary, [old.strip()], new)
-        return
-
-    asked: set[tuple[str, frozenset]] = set()
-    while True:
-        variants = next((
-            v for v in find_variants(uses, glossaries)
-            if glossary in (None, v.glossary) and (v.glossary, frozenset(v.spellings)) not in asked
-        ), None)
-        if variants is None:
-            break
-        asked.add((variants.glossary, frozenset(variants.spellings)))
-        names = uses[variants.glossary]
-        typer.echo(f"\n{variants.glossary}{'' if variants.certain else ' (maybe two different ones)'}:")
-        for number, name in enumerate(variants.spellings, start=1):
-            typer.echo(f"  {number}. {name} ({_describe_use(names[name])})")
-        choice = _ask_spelling(len(variants.spellings))
-        if choice is None:
-            return
-        if choice:
-            kept = variants.spellings[choice - 1]
-            _unify_or_exit(data_dir, schemas, variants.glossary, [s for s in variants.spellings if s != kept], kept)
-            glossaries = load_glossaries(data_dir, schemas, required=False)
-            uses = spelling_uses(data_dir, schemas, glossaries)
-    if not asked:
-        typer.echo("Every name has one spelling.")
-
-
-def _describe_use(use: Use) -> str:
-    count = "1 entry" if use.count == 1 else f"{use.count} entries"
-    return f"{count}, has its own row" if use.listed else count
-
-
-def _ask_spelling(count: int) -> int | None:
-    """The number to keep, 0 to leave them as they are, None to stop."""
-    while True:
-        answer = typer.prompt("Keep which one, by number ([Enter] to leave as is, q to quit)", default="", show_default=False).strip()
-        if answer.lower() == "q":
-            return None
-        if not answer:
-            return 0
-        if answer.isdecimal() and 1 <= int(answer) <= count:
-            return int(answer)
-        typer.echo(f"Type a number from 1 to {count}.")
-
-
-def _unify_or_exit(data_dir: Path, schemas: dict[str, CategorySchema], glossary: str, old: list[str], new: str) -> None:
-    try:
-        done = unify_spellings(data_dir, schemas, load_glossaries(data_dir, schemas, required=False), glossary, old, new)
-    except InvalidKey as exc:
-        typer.echo(str(exc))
-        raise typer.Exit(code=2)
-    except FileOpenElsewhere as exc:
-        typer.echo(str(exc))
-        raise typer.Exit(code=1)
-    except CommitFailed as exc:
-        typer.echo(f"Names written, but the commit failed: {exc}")
-        raise typer.Exit(code=1)
-    message = f"Now '{new.strip()}' everywhere ({'1 entry' if done.entries == 1 else f'{done.entries} entries'} changed)"
-    if done.dirty:
-        message += f", not committed: {' and '.join(done.dirty)} had other pending changes; run 'parco commit' when ready"
-    typer.echo(f"{message}.")
 
 
 @app.command(cls=CategoryHelpCommand, no_args_is_help=True)
