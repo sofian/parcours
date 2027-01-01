@@ -13,6 +13,7 @@ from parcours.core.init import (
     check_git_identity_configured,
     scaffold_repo,
 )
+from parcours.core.lint import run_lint
 from parcours.core.schema import load_all_schemas
 
 
@@ -48,6 +49,8 @@ def test_scaffold_repo_creates_every_expected_file(tmp_path, monkeypatch):
     assert (repo / "views.yaml").is_file()
     assert (repo / "identity.yaml").is_file()
     assert (repo / "profiles" / "academic-en.yaml").is_file()
+
+    assert run_lint(repo) == []
 
     schemas = load_all_schemas(repo / "categories")
     assert len(schemas) == 21

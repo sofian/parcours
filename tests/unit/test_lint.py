@@ -352,3 +352,86 @@ def test_malformed_keys_section_stops_lint(tmp_path):
 
 def test_two_different_titles_need_no_language(tmp_path):
     assert run_lint(_setup_shows(tmp_path, "a,Void,Vide,\nb,Void,Vide,fr\nc,Void,,\n")) == []
+
+
+def _names_repo(tmp_path, shows, labs="", translations="", trips=""):
+    """Shows and trips naming places and people's roles; labs provide the
+    organizations."""
+    (tmp_path / "categories").mkdir()
+    (tmp_path / "entries").mkdir()
+    (tmp_path / "vocab.yaml").write_text("{}\n", encoding="utf-8")
+    fields = "".join(f", {{name: {name}, glossary: {glossary}}}" for name, glossary in (
+        ("venue", "organization"), ("role", "role"), ("city", "city"), ("country", "country")))
+    for name in ("shows", "trips"):
+        (tmp_path / "categories" / f"{name}.yaml").write_text(
+            f"name: {name}\nfields: [{{name: id, generated: true}}{fields}]\n", encoding="utf-8")
+    (tmp_path / "categories" / "labs.yaml").write_text(
+        "name: labs\nkey: given\nprovides: {glossary: organization, name: name}\n"
+        "fields: [{name: id, generated: true}, {name: name_en}, {name: name_fr}]\n", encoding="utf-8")
+    header = "id,venue,role,city,country\n"
+    for name, text in {
+        "shows": header + shows, "trips": header + trips, "labs": "id,name_en,name_fr\n" + labs,
+        "translations": "id,category,en,fr\n" + translations,
+    }.items():
+        (tmp_path / "entries" / f"{name}.csv").write_text(text, encoding="utf-8")
+    return tmp_path
+
+
+def _found(issues):
+    assert all(issue.severity == "warning" for issue in issues)
+    return [(issue.category, issue.row_id, issue.field, issue.message) for issue in issues]
+
+
+def test_an_unknown_name_is_not_an_issue(tmp_path):
+    assert run_lint(_names_repo(tmp_path, "a,Galerie X,,Exempleville,Canada\n")) == []
+
+
+def test_a_word_needs_a_translation(tmp_path):
+    [issue] = run_lint(_names_repo(tmp_path, "a,,Juror,,\nb,,Curator,,\n", translations="Curator,role,Curator,Commissaire\n"))
+    assert _found([issue]) == [("shows", "a", "role", "'Juror' has no 'role' translation in translations.csv")]
+    assert issue.kind == "untranslated"
+
+
+def test_a_country_must_be_listed(tmp_path):
+    repo = _names_repo(tmp_path, "a,,,,Germny\nb,,,,USA\nc,,,,Atlantis\nd,,,,Germany\n", translations="Atlantis,country,Atlantis,Atlantide\n")
+    [issue] = run_lint(repo)
+    assert _found([issue]) == [
+        ("shows", "a", "country", "'Germny' is not a known country: check its spelling, or add it to translations.csv")]
+    assert issue.kind == "invalid"
+
+
+def test_names_too_much_alike_are_reported_once_on_the_less_used(tmp_path):
+    repo = _names_repo(
+        tmp_path, "a,Exemple Media Centre,,,\nb,Exemple Media Center,,,\n", trips="c,Exemple Media Centre,,,\nd,Exemple Media Center,,,\ne,Exemple Media Centre,,,\n")
+    assert _found(run_lint(repo)) == [
+        ("shows", "b", "venue", "'Exemple Media Center' looks like 'Exemple Media Centre', used 3 times")]
+
+
+def test_the_name_with_a_row_is_the_right_one(tmp_path):
+    repo = _names_repo(tmp_path, "a,Exemple Media Centre,,,\nb,Exemple Media Center,,,\n", labs="Exemple Media Center,,\n")
+    assert _found(run_lint(repo)) == [
+        ("shows", "a", "venue", "'Exemple Media Centre' looks like 'Exemple Media Center', used once")]
+
+
+@pytest.mark.parametrize("shows, labs", [
+    # Each has its own row: known to be distinct.
+    ("a,Exemple Media Centre,,,\nb,Exemple Media Center,,,\n", "Exemple Media Center,,\nExemple Media Centre,,\n"),
+    # The same row, which matches ignoring case.
+    ("a,EXL,,,\nb,exl,,,\n", "EXL,Example Lab,\n"),
+    # Either language's name of one city.
+    ("a,,,Montreal,Canada\nb,,,Montréal,Canada\n", ""),
+])
+def test_known_names_are_never_compared(tmp_path, shows, labs):
+    assert run_lint(_names_repo(tmp_path, shows, labs=labs)) == []
+
+
+def test_a_category_filter_reports_only_its_own_entries(tmp_path):
+    repo = _names_repo(tmp_path, "a,Exemple Centre,,,\nb,Exemple Centre,,,\n", trips="c,Exemple Center,,,\n")
+    assert run_lint(repo, "shows") == []
+    assert _found(run_lint(repo, "trips")) == [("trips", "c", "venue", "'Exemple Center' looks like 'Exemple Centre', used 2 times")]
+
+
+def test_a_leftover_translation_of_a_provided_name_is_reported_once(tmp_path):
+    repo = _names_repo(tmp_path, "", translations="EXL,organization,Example Lab,\nOnline,city,Online,En ligne\n")
+    assert _found(run_lint(repo)) == [
+        ("translations", "EXL", "organization", "belongs in labs.csv, which holds the 'organization' names")]

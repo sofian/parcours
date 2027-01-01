@@ -58,3 +58,12 @@ def test_expected_cities(english, french, country):
 @pytest.mark.parametrize("city", ["Regina", "San Jose", "Weil am Rhein", "New York City", "Sydney", "Oświęcim"])
 def test_cities_with_one_name_are_not_listed(city):
     assert not [row for row in CITIES if city in (row["city_en"], row["city_fr"])]
+
+
+@pytest.mark.parametrize("spelling, country", [
+    # Official long forms some sources use (e.g. CCV), then usual acronyms.
+    ("United States of America", "United States"), ("South Africa, Republic of", "South Africa"),
+    ("USA", "United States"), ("UK", "United Kingdom"), ("UAE", "United Arab Emirates"),
+])
+def test_other_spellings_of_a_country(spelling, country):
+    assert [row["en"] for row in COUNTRIES if spelling in row["also"].split(";")] == [country]

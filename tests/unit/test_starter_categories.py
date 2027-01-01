@@ -70,20 +70,10 @@ def test_starter_translations_has_a_section_row_for_every_starter_view():
     assert {e.id for e in entries} == _EXPECTED_CATEGORIES - {"skills", "organizations"} | {"showcases", "performances"}
 
 
-def test_starter_translations_has_195_pre_populated_country_rows_plus_official_aliases():
+def test_starter_translations_hold_no_country():
+    """They come with the tool, and are never copied into a data repo."""
     table = load_translations(_STARTER_DIR / "translations.csv")
-    entries = [e for e in table.all() if e.category == "country"]
-    assert len(entries) == 209
-    assert table.lookup("country", "France", "fr") == "France"
-    assert table.lookup("country", "Canada", "fr") == "Canada"
-    # Official ISO long-form names some data sources (e.g. CCV) use in place
-    # of the common short form we key most rows on.
-    assert table.lookup("country", "United States of America", "en") == "United States"
-    assert table.lookup("country", "South Africa, Republic of", "en") == "South Africa"
-    # Common acronyms people actually type.
-    assert table.lookup("country", "USA", "fr") == "États-Unis"
-    assert table.lookup("country", "UK", "en") == "United Kingdom"
-    assert table.lookup("country", "UAE", "en") == "United Arab Emirates"
+    assert [e.id for e in table.all() if e.category == "country"] == []
 
 
 def test_starter_translations_has_no_missing_translations():

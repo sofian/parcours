@@ -17,7 +17,9 @@ class LintIssue:
     field: str | None
     message: str
     severity: str = "error"
-    kind: str = "invalid"  # or "missing": blank where a value is needed
+    # Or "missing": blank where a value is needed; or "untranslated": a
+    # word with no translation, which isn't wrong in itself.
+    kind: str = "invalid"
 
 
 def _is_blank(value) -> bool:

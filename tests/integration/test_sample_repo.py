@@ -2,6 +2,7 @@
 stay valid and in step with the starter config that `parco init` ships."""
 
 import csv
+import datetime
 import os
 import shutil
 import sysconfig
@@ -13,10 +14,12 @@ import parcours
 from parcours.core.build import run_build
 from parcours.core.entries import outdated_keys
 from parcours.core.lint import run_lint
+from parcours.core.markdown import build_markdown
 from parcours.core.profiles import load_profile
 from parcours.core.schema import load_all_schemas
 
 SAMPLE_REPO = Path(__file__).resolve().parents[1] / "fixtures" / "sample_repo"
+SAMPLE_CVS = SAMPLE_REPO.parent / "sample_repo_cv"
 STARTER = Path(parcours.__file__).resolve().parent / "starter_config"
 
 
@@ -68,6 +71,15 @@ def test_sample_repo_builds_markdown(tmp_path, profile_name, heading):
     text = run_build(SAMPLE_REPO, profile, "markdown", tmp_path).read_text(encoding="utf-8")
     assert "Ada Exemple" in text
     assert heading in text
+
+
+@pytest.mark.parametrize("profile_name", ["academic-en", "academic-fr"])
+def test_sample_cv_reads_as_expected(profile_name):
+    """Every word of it, so that no change goes unnoticed. When one is
+    meant, build the profile again into `sample_repo_cv/` and review it."""
+    expected = (SAMPLE_CVS / f"cv-{profile_name}.md").read_text(encoding="utf-8")
+    profile = load_profile(SAMPLE_REPO / "profiles", profile_name)
+    assert build_markdown(SAMPLE_REPO, profile, datetime.date(2026, 12, 31)) == expected
 
 
 @pytest.mark.parametrize("profile_name, line", [
