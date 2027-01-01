@@ -14,7 +14,7 @@ fields:
   - {name: short_title, collapsed: true,
      help: "The project's usual name, if shorter than its title. Only the key uses it."}
   - {name: funder, required: true, glossary: organization,
-     help: "Who gives the money. An acronym is best, e.g. SSHRC: its full names go in translations.csv."}
+     help: "Who gives the money. An acronym is best, e.g. SSHRC: its full names go in the organizations category."}
   - {name: program, glossary: program,
      help: "The funder's program, e.g. Insight Development."}
   - {name: role, required: true, vocab: grant_role, glossary: grant_role,

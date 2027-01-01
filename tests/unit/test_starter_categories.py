@@ -3,7 +3,7 @@ from pathlib import Path
 import yaml
 
 from parcours.core.keys import KeySettings, key_config_errors
-from parcours.core.schema import Provides, load_category_schema
+from parcours.core.schema import Provides, load_all_schemas, load_category_schema
 from parcours.core.translations import load_translations
 from parcours.core.vocab import load_vocab
 
@@ -380,3 +380,10 @@ def test_organizations_provide_their_own_names():
     schema = load_category_schema(_CATEGORIES_DIR / "organizations.yaml")
     assert schema.provides == Provides(glossary="organization", name="name")
     assert schema.field_names()[:4] == ["id", "weight", "name_en", "name_fr"]
+
+
+def test_no_help_sends_names_to_translations():
+    """Organizations and places have their own tables."""
+    for name, schema in load_all_schemas(_STARTER_DIR / "categories").items():
+        for spec in schema.fields:
+            assert "translations.csv" not in (spec.help or ""), f"{name}.{spec.name}"

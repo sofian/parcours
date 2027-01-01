@@ -24,7 +24,7 @@ fields:
   - {name: venue, glossary: organization,
      help: "The place that hosted it, e.g. Goethe-Institut."}
   - {name: city, required: true, glossary: city,
-     help: "Where it took place, e.g. The Hague; Online for an online event. Its French and English names go in translations.csv."}
+     help: "Where it took place, e.g. The Hague; Online for an online event."}
   - {name: country, required: true, required_unless: {city: Online}, glossary: country, fill_from: city,
      help: "e.g. Netherlands. Not needed when the city is Online."}
   - {name: selection, vocab: selection,
