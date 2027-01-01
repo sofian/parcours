@@ -107,7 +107,7 @@ Shrink `translations.csv` to what really needs translating.
   French and English names differ, and `translations.csv` overrides it.
   Names come from GeoNames (CC BY 4.0, needs a credit). It covers each
   country's capital and largest city, plus every city with at least 3
-  organizations in ROR (Research Organization Registry, CC0): about 670
+  organizations in ROR (Research Organization Registry, CC0): 373
   names, proofread. A corrections file shipped with the tool adds or
   fixes names and survives regeneration. The country tells apart
   London (Canada) and London (United Kingdom).

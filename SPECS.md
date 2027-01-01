@@ -190,7 +190,8 @@ Field keys: `name`, `type` (`string` default, `int`, `number`, `bool`,
 `generated`, `precision` (`date` fields only), `glossary`,
 `required_unless`, `language_of`, `help`, `collapsed`, `suggest`,
 `fill_from` (see below). Beside `fields`, `key` and
-`key_rename` say how `id` is built (see Keys). `date` fields always
+`key_rename` say how `id` is built (see Keys), and `provides` says that the
+category holds the names of a glossary (see Translations). `date` fields always
 hold ISO partial dates (`2024`, `2024-09`, `2024-09-30`) — `precision`
 sets the **minimum** acceptable granularity (`year`, `month`, or
 `day`), never a maximum: a field declared `precision: year` still
@@ -1070,7 +1071,7 @@ fields:
   - {name: series}                                                      # the recurring event it's an edition of, e.g. "ISEA" — for grouping and counting, not displayed
   - {name: venue,     glossary: organization}                           # hosting institution, e.g. "Goethe-Institut"
   - {name: city,      required: true, glossary: city}                                        # e.g. "The Hague"
-  - {name: country,   required: true, required_unless: {city: Online}, glossary: country}                                     # e.g. "Netherlands" — pre-populated in translations.csv at `init`, see Translations
+  - {name: country,   required: true, required_unless: {city: Online}, glossary: country}                                     # e.g. "Netherlands", see Translations
   - {name: selection, vocab: selection}                               # invited / refereed / organized — blank = not decided
   - {name: role,      vocab: presentation_role}                       # speaker / organizer / moderator / facilitator
   - {name: format,    vocab: presentation_format}                     # talk / keynote / panel / round-table / workshop / poster
@@ -1134,21 +1135,10 @@ dedup:
   all — a real CV lists panels and festival appearances by event only —
   so only `event` is under `require_one_of`, and the view names the entry
   `"{title|event}"`.
-- **`location` split back into `city` + `country`** (see Translations
-  for the full mechanism). This was tried both ways: originally two
-  fields matching CCV's own split, then collapsed into one combined
-  glossary value on the (mistaken) reasoning that a split "couldn't"
-  handle a city name changing between languages (The Hague / La Haye)
-  — it can, since `city` keeps the exact same glossary-backed,
-  literal-fallback behavior on its own that the combined field had.
-  Splitting back adds something the combined design genuinely couldn't
-  do: `country` gets pre-populated automatically at `parco init` from a
-  bundled EN/FR table (~195 countries, see Translations), so nearly
-  every country already resolves correctly with zero manual work —
-  `city` has no such bounded list and stays entirely manual, same as
-  before. Rendered as `"{city}, {country}"` in `views.yaml`. CCV's
-  fixed internal country list is not replicated in `vocab.yaml` —
-  `country`'s own pre-populated glossary makes that unnecessary.
+- **`city` and `country`** are two fields, matching CCV's own split, each
+  with its own glossary (see Translations) and shown as `"{city}, {country}"`
+  in `views.yaml`. CCV's fixed country list is not replicated in
+  `vocab.yaml`: the shipped country table covers it.
   `"Online"` (one of CCV's actual location values, entered in the free-
   text `City` field since CCV's own `Location` is a closed country
   list) writes into `city` as-is; `country` comes back blank from CCV
@@ -1481,7 +1471,7 @@ fields:
   - {name: event, glossary: organization}                              # free text — festival/series, e.g. "MUTEK Forum"
   - {name: venue, glossary: organization}                              # free text — hosting institution, e.g. "National Gallery"
   - {name: city,         required: true, glossary: city}
-  - {name: country,      required: true, required_unless: {city: Online}, glossary: country}                              # pre-populated in translations.csv at `init`, see Translations
+  - {name: country,      required: true, required_unless: {city: Online}, glossary: country}                              # see Translations
   - {name: curator}                                                  # free text — credited curator(s)
   - {name: start_date,   type: date, precision: year, required: true}
   - {name: end_date,     type: date, precision: year, required: true}  # same as start_date for a single-day event
@@ -1505,8 +1495,7 @@ dedup:
   starter views.
 
 - `city`/`country` are each their own glossary-backed field (see
-  Translations) — `country`'s translations are pre-populated
-  automatically at `init`, `city`'s stay manual. CCV itself has no
+  Translations). CCV itself has no
   separate City/Country field for exhibitions (unlike `presentations`),
   so both arrive baked into the single free-text `Venue` value — import
   splits them back out (see the `_split_venue_city_country` note under
@@ -1562,7 +1551,7 @@ fields:
   - {name: event, glossary: organization}
   - {name: venue, glossary: organization}
   - {name: city,         required: true, glossary: city}
-  - {name: country,      required: true, required_unless: {city: Online}, glossary: country}                              # pre-populated in translations.csv at `init`, see Translations
+  - {name: country,      required: true, required_unless: {city: Online}, glossary: country}                              # see Translations
   - {name: curator}                                                  # free text — co-curator(s), if any (your own curatorial role is implicit)
   - {name: start_date,   type: date, precision: year, required: true}
   - {name: end_date,     type: date, precision: year}
@@ -1652,7 +1641,7 @@ fields:
   - {name: weight,       type: int}                             # optional; higher = appears earlier, refines/overrides date-based ordering
   - {name: organization, required: true, glossary: organization}  # free text — e.g. "Hexagram", "LABoral"
   - {name: city,         required: true, glossary: city}
-  - {name: country,      required: true, glossary: country}                          # pre-populated in translations.csv at `init`, see Translations
+  - {name: country,      required: true, glossary: country}                          # see Translations
   - {name: start_date,   type: date, precision: month, required: true}
   - {name: end_date,     type: date, precision: month, required: true}
 dedup:
@@ -1704,33 +1693,36 @@ dedup:
 Recurring institutions referenced from other categories (funders,
 venues, employers), entered once with what other rows look up about
 them. Each row's `id` is the short value other categories store
-(often an acronym such as `SSHRC`); the EN/FR names stay in
-`translations.csv` as `organization` glossary rows with that same id,
-so the glossary and the lookup share one key. No CCV equivalent and no
-starter view: it is reference data for `lookups:`, not a CV section.
+(often an acronym such as `SSHRC`, or a full name), and `name_en`/`name_fr`
+what a CV shows for it. A name that reads the same in every language
+needs no row. No CCV equivalent and no starter view: it is reference
+data, not a CV section.
 
 ```yaml
 name: organizations
 handler: generic
 key: given                         # typed on `add`, never generated or renamed
+provides: {glossary: organization, name: name}   # other categories show its names (see Translations)
 fields:
-  - {name: id,      generated: true}    # the value other categories store (e.g. a funder's acronym); also its `organization` id in translations.csv, which holds the EN/FR names
+  - {name: id,      generated: true}    # the value other categories store, e.g. a funder's acronym
   - {name: weight,  type: int}
+  - {name: name_en}
+  - {name: name_fr}
   - {name: type,    vocab: organization_type}           # university / research-council / arts-council / government / foundation / cultural-organization / company / other
   - {name: city,    glossary: city}
   - {name: country, glossary: country}
   - {name: url}
   - {name: comment, type: text}
-list_fields: [type, city, country]
+list_fields: [name, type, city, country]
 ```
 
 - The starter grants schema declares no lookup; a data repo adds
   `lookups: [{name: funder_type, table: organizations, match: funder,
   field: type}]` and replaces `organization_type` with its own list
   when it classifies funders differently.
-- Values not yet migrated to keys keep working: a full name is a valid
-  glossary id, and simply has no lookup value until it has an
-  organizations row.
+- With one name filled, both languages show it; with none, the `id` shows.
+- An organization without a row keeps working: it shows as typed, and has
+  no lookup value.
 
 ### skills (handler: generic)
 
@@ -1866,71 +1858,42 @@ Amounts can be converted to a reporting currency, mainly for statistics.
   does **not** apply to per-row content fields on category data (see
   `require_one_of` under Category schemas), where a missing translation
   is often not an oversight at all.
-- **`translations.csv` also serves as a content glossary**, not just UI chrome
-  — e.g. `category: city` rows translate a single city name (id
-  `the-hague`: en "The Hague", fr "La Haye"), the same pattern as the
-  user's existing LaTeX `\gtr{}` glossary. A field declares which
-  glossary it's backed by with `glossary: <category>` (parallel to
-  `vocab: <name>` — see `city`/`country` on `exhibitions`,
-  `curatorship`, `residencies`, `presentations`, rendered together as
-  `"{city}, {country}"` in `views.yaml`); the
-  value is looked up against `translations.csv` rows of that category
-  when rendering, falling back to the literal text as typed when
-  unmatched (an obscure place with no glossary entry) — the glossary is
-  an enhancement, never a requirement, so an unrecognized value never
-  blocks data entry. This is why the "missing translation" lint rule
-  above doesn't extend to these fields: most places will never have a
-  glossary entry, and that's expected, not an error. `parco lint` does
-  still surface it, at `severity: warning` only (never affects `lint`'s
-  exit code) — a glossary-backed field's value with no matching
-  `translations.csv` entry is worth noticing before you build a
-  French-language CV and it silently shows the English text, but never
-  worth blocking on. `(category, id)` matching is case-insensitive
-  throughout (`TranslationsTable`, and `add`/`edit`/`delete translation`)
-  — "Montreal" and "montreal" are the same glossary entry, since a human
-  would never expect capitalization alone to create two different
-  places; the originally-typed casing is preserved for display, and
-  `edit` never silently renames a glossary entry's stored casing.
-- **`category: country` is pre-populated, `category: city` never is:**
-  `city` and `country` are both plain glossary categories using the
-  exact same lookup/fallback mechanism above — no separate code path
-  for either — but `parco init` seeds `translations.csv` with ~195
-  `category: country` rows up front, from a small EN/FR table bundled
-  with `parco` itself (`starter_config/`, the same place `vocab.yaml`/
-  `views.yaml` come from). Country names are a small, closed, and
-  effectively unchanging set, so this makes nearly every country
-  already resolve correctly with zero manual work. `city` has no such
-  bounded list — there's no complete "every city in every language"
-  table worth bundling — so it stays entirely manual, exactly as before
-  the `location` split: you add an entry only for the specific cities
-  that actually need one (most don't — "Paris"/"Berlin"/"Montreal" are
-  the same in French), via the same `parco translation add city ...`
-  command as any other glossary category. Because the seeded rows
-  become part of *your* `translations.csv` the moment `init` copies
-  them, a future `parco` release with corrected/expanded country data
-  won't automatically reach an already-initialized repo — a rare,
-  minor cost given country names essentially never change, not an
-  ongoing sync mechanism this tool needs to build.
-- **`category: organization`** backs every field naming an institution
-  or venue: `organization` on `education`, `positions`, `teaching`,
-  `service`, `outreach`, `recognitions` and `residencies`; `positions`'
-  `unit`/`parent_unit` and `teaching`'s `department`; `grants.funder`;
-  `students.institution`; and `event`/`venue` on `exhibitions` and
-  `curatorship`. Institution names are a real bilingual pain point in a
-  Quebec CV (Concordia University / Université Concordia, Canada
-  Council for the Arts / Conseil des arts du Canada, Musée d'art
-  contemporain de Montréal / Montreal Museum of Contemporary Art) that
-  the user's LaTeX CV already handled with `\gtr{}` keys. Not
-  pre-populated, same as `city`: the stored value is whatever name you
-  type (conventionally the institution's own official name), and only
-  names whose form differs between languages need a row.
-- **`category: program` and `category: role`** cover the other short,
-  repeated free-text values a bilingual CV renders in both languages:
-  `grants.program` ("Concept to Realization" / "Du concept à la
-  réalisation"), and `role` on `teaching`, `service` and `outreach`
-  ("Evaluation committee" / "Comité d'évaluation"). They stay free text
-  rather than `vocab:` lists for the reasons in each schema's notes;
-  the glossary only supplies the other language's wording.
+- **Glossaries translate what entries hold.** A field declares its own with
+  `glossary: <name>` (parallel to `vocab: <name>`), and `core/glossaries.py`
+  finds what to show for its value. There are two kinds:
+  - **Names** read the same in every language unless a table says
+    otherwise, so a name found nowhere is shown as typed, without a
+    warning. Three glossaries hold names: `organization`, `city` and
+    `country`.
+  - **Words** (`role`, `program`, `grant_role`, `artwork_status`, and any
+    other glossary) need both languages. One found nowhere is still shown
+    as typed and never blocks an entry, but `parco lint` warns about it.
+- **Organizations** come from the category whose schema says
+  `provides: {glossary: organization, name: name}`: the row whose `id` is the
+  value gives `name_en` or `name_fr`. Any category can provide a glossary
+  this way, and a glossary has one provider at most. Its names don't go in
+  `translations.csv`: `lint` warns about rows left there, and
+  `parco translation add` refuses them. The `organization` glossary backs
+  every field naming an institution or venue: `organization` on `education`,
+  `positions`, `teaching`, `service`, `outreach`, `recognitions`, `events`
+  and `residencies`; `positions`' `unit`/`parent_unit` and `teaching`'s
+  `department`; `grants.funder`; `students.institution`; and `event`/`venue`.
+- **Cities and countries** come from two tables shipped with the tool, so a
+  new version brings corrections to every data repo. A `translations.csv`
+  row (`category: city` or `country`) comes first, for an exception.
+  - `parcours/data/countries.csv` (`en, fr, also`): the sovereign states and
+    some territories. `also` lists other spellings found in real data (`USA`,
+    `UK`). Countries are a closed list: `lint` warns about an unknown one.
+  - `parcours/data/cities.csv` (`city_en, city_fr, country`): only cities
+    whose English and French names differ. A city name shared by several
+    countries (London) is looked up with the entry's country. It is built by
+    `tools/build_cities.py` from GeoNames (CC BY 4.0), keeping each country's
+    capital and largest city and those with at least 3 organizations in ROR
+    (CC0); `tools/city_corrections.csv` adds, fixes and removes names, and
+    survives a rebuild.
+- **Matching** ignores case everywhere: "Montreal" and "montreal" are the
+  same name. What was typed is kept for display, and `edit` never changes a
+  row's stored casing.
 - **Managing translations:** `translations.csv` has no `categories/*.yaml`
   schema (it's a fixed shape: `id, category, en, fr`), so it gets its own
   small command group rather than reusing `add`/`edit`/`delete`/`list`:
@@ -1940,7 +1903,8 @@ Amounts can be converted to a reporting currency, mainly for statistics.
   parco translation delete <category> <id>
   parco translation list [--category TEXT] [--search TEXT]
   ```
-  `(category, id)` is the composite key — `add` rejects a pair that
+  `(category, id)` is the composite key — `add` refuses a glossary that a
+  category provides, and rejects a pair that
   already exists (use `edit` instead); `--en`/`--fr` prompt for the
   missing side when omitted (pre-filled with the current value on
   `edit`), so a translation can be entered in one language and completed
@@ -2505,6 +2469,8 @@ parcours/
     entries.py        # add/edit/delete logic (implemented)
     draft.py          # what is invalid, missing or doubtful in an entry being written
     suggest.py        # suggested, similar and filled-in values, from existing entries
+    glossaries.py     # what to show for names and words: provider category, translations.csv, shipped tables
+    additions.py      # new names an entry brings, written with it
     repo.py           # data-repo discovery (implemented)
     handlers/         # per-category behavior: generic.py, publications.py (implemented)
     identity.py       # identity.yaml + variant resolution (planned, build)
@@ -2622,14 +2588,8 @@ for:
   needs to work around
 - `vocab.yaml`, `entries/translations.csv` — copied verbatim from the
   tool's bundled starter config, not wizard-generated (these are broad,
-  reusable defaults, not personal to any one user); `translations.csv`
-  additionally ships pre-populated with 209 `category: country`
-  glossary rows (see Translations) — the ~195 sovereign states, plus a
-  handful of official ISO long-form names and common acronyms (USA,
-  UK, UAE, ...) that real-world data sources use in place of the short
-  form — so `city`/`country`-backed fields on
-  `presentations`/`exhibitions`/`curatorship`/`residencies` mostly
-  resolve correctly with no manual translation work
+  reusable defaults, not personal to any one user). Country and city names
+  aren't copied: they stay in the tool (see Translations)
 - `views.yaml` — copied verbatim from the already-built
   `starter_config/views.yaml` (see Build)
 - `identity.yaml` — generated from the wizard's name/variant answers
@@ -2681,9 +2641,8 @@ template auto-resolves a bilingual pair by `meta.language` — falling
 back to the other language if the profile's own is blank, the same
 "never blank just from a language mismatch" principle the glossary
 fallback already uses — and a `glossary:`-marked field resolves through
-`TranslationsTable.resolve_or_literal` instead of the raw value (this
-is `build` actually consuming the glossary mechanism, not just linting
-it) → resolve each section's displayed title from `translations.csv`
+`Glossaries.resolve_row` instead of the raw value →
+resolve each section's displayed title from `translations.csv`
 by its `id` + `meta.language` (RenderCV's `sections` dict is keyed by
 the literal displayed title, so this must happen before assembly) →
 assemble the full RenderCV YAML (`cv`, `design: {theme: meta.theme}`,
@@ -3020,6 +2979,14 @@ open on a terminal. Every field is on one screen, in the schema's order.
   adds what is typed, `Backspace` on an empty line removes the last one. A
   new name written without a comma is asked about once: which part is the
   family name, or keep it as written.
+- **New names**: a new organization gets a line under its field, and `F3`
+  opens a panel for its names and main fields. A name in capitals is taken
+  for an acronym, so the names start blank; any other is filled in. Leaving
+  a new word opens the same panel for its translation, which needs both
+  languages; `Esc` skips it, and it isn't asked about again in this form.
+  `F3` opens a panel again. Nothing is written before the entry is saved:
+  the new rows go in the same commit, and those whose value is no longer
+  in the entry are dropped. An edit asks only about values that changed.
 - **Filling**: a blank `fill_from:` field takes the value past entries of
   the category have for the same source, ignoring digits, when they all
   agree. It follows its source until the user changes it. Opening an old
@@ -3055,6 +3022,8 @@ always use them.
 - Flags and current values are the defaults: every question is still asked,
   and Enter accepts. A required date defaults to today at its precision; an
   optional one stays blank.
+- New organizations and words are asked about after the fields, each with a
+  question that `Enter` skips.
 - A review screen shows every field before writing (`[y/N]`), then possible
   duplicates are shown, never blocking.
 
@@ -3259,9 +3228,10 @@ no `id` as an error pointing at `--fix`.
 Checks: keys (missing, badly formed, or used twice ignoring case; a
 `key:` naming an unknown template, field or filter; and, as a warning,
 two different titles with no `language`), vocab conformance, `translations.csv` completeness against all profile
-section ids, date sanity, required fields non-blank, (warning) a
-`glossary:`-backed field's value with no matching `translations.csv`
-entry (see Translations), and (warning) money amounts whose month has
+section ids, date sanity, required fields non-blank, and, as warnings: a
+word with no translation, an unknown country, rows of `translations.csv`
+whose names a category now provides, two names so alike that one may be a
+misspelling (see Translations), and money amounts whose month has
 no exchange rate in `reference/rates.csv`.
 
 **Expected to pass silently almost always** — `add`/`edit` already
