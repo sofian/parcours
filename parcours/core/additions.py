@@ -10,7 +10,7 @@ from pathlib import Path
 from .data import category_csv_path, load_category_rows
 from .glossaries import Glossaries
 from .keys import key_problem
-from .schema import CategorySchema, load_category_schema
+from .schema import CategorySchema, FieldSpec, load_category_schema
 from .translations import TRANSLATION_FIELDS, translations_csv_path
 
 
@@ -49,13 +49,43 @@ def new_name(glossaries: Glossaries, schema: CategorySchema, field_name: str, va
     return NewName(spec.glossary, value, provider)
 
 
+def asked_fields(name: NewName, schemas: dict[str, CategorySchema]) -> list[tuple[str, FieldSpec]]:
+    """What to ask about a new name, as (label, field): a word in each
+    language, or the main fields of its category."""
+    if name.category is None:
+        return [("English", FieldSpec("en")), ("French", FieldSpec("fr"))]
+    schema = schemas[name.category]
+    return [(schema.label(spec.name), spec) for spec in schema.fields if not spec.generated and not spec.collapsed]
+
+
+def first_values(name: NewName, schemas: dict[str, CategorySchema]) -> dict[str, str]:
+    """The same fields, filled with the name as typed where it may be right:
+    one in capitals is taken for an acronym, which isn't a full name."""
+    fields = [spec.name for _, spec in asked_fields(name, schemas)]
+    if name.category is None:
+        filled = fields
+    else:
+        filled = [] if name.value.isupper() else schemas[name.category].source_fields(schemas[name.category].provides.name)
+    return {field: name.value if field in filled else "" for field in fields}
+
+
+def addition_problem(name: NewName, values: dict[str, str]) -> str | None:
+    """Why these values can't be kept, or None. A word translated in one
+    language only would be an error in `parco lint`."""
+    if name.category is None and not all(values[language].strip() for language in ("en", "fr")):
+        return "Fill in both languages"
+    return None
+
+
 def used_additions(schema: CategorySchema, values: dict, additions: Iterable[Addition]) -> list[Addition]:
-    """Those an entry with these `values` still needs."""
+    """Those an entry with these `values` still needs, one per name: the
+    last, when the same one was given in several spellings."""
     used = {
         (spec.glossary.casefold(), (values.get(spec.name) or "").strip().casefold())
         for spec in schema.fields if spec.glossary
     }
-    return [a for a in additions if (a.name.glossary.casefold(), a.name.value.casefold()) in used]
+    by_name = {(a.name.glossary.casefold(), a.name.value.casefold()): a for a in additions}
+    return [addition for name, addition in by_name.items() if name in used]
 
 
 def addition_path(data_dir: Path, addition: Addition) -> Path:

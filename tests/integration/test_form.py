@@ -12,6 +12,7 @@ from parcours.cli.form import EntryForm, FormContext
 from parcours.cli.form_widgets import Edited
 from parcours.core.data import load_category_rows
 from parcours.core.entries import InvalidKey
+from parcours.core.glossaries import load_glossaries
 from parcours.core.handlers import load_handler
 from parcours.core.handlers.base import HandlerContext
 from parcours.core.keys import KeySettings
@@ -74,7 +75,7 @@ def make_form(repo, prefill=None, original=None, save=None, key=None):
     context = FormContext(
         data_dir=repo, schema=schema, schemas=schemas, vocab=load_vocab(repo / "vocab.yaml"),
         handler=load_handler(schema, HandlerContext(data_dir=repo)), settings=KeySettings(),
-        rows=load_category_rows(repo, "talks"),
+        rows=load_category_rows(repo, "talks"), glossaries=load_glossaries(repo, schemas, required=False),
     )
     if original is not None:
         prefill = {**original, **(prefill or {})}
@@ -756,6 +757,7 @@ def starter_form(tmp_path, name):
     context = FormContext(
         data_dir=tmp_path, schema=schemas[name], schemas=schemas, vocab=load_vocab(STARTER / "vocab.yaml"),
         handler=load_handler(schemas[name], HandlerContext(data_dir=tmp_path)), settings=KeySettings(), rows=[],
+        glossaries=load_glossaries(tmp_path, schemas, required=False),
     )
     return EntryForm(context, {}, None, None)
 

@@ -3,6 +3,8 @@ holds it, and the question box (see `form.py`). Every control has a
 `field_name` and a `value`, and tells the form what happens to it with
 the two messages below."""
 
+from collections.abc import Callable
+
 from rich.text import Text
 from textual import events, on
 from textual.actions import SkipAction
@@ -458,3 +460,75 @@ class Ask(ModalScreen[str]):
 
     def action_back(self) -> None:
         self.dismiss(self._back)
+
+
+class NamePanel(ModalScreen[dict[str, str] | None]):
+    """What to write about a new name: one line per field. Gives back the
+    values, or None when skipped. `check` returns why values can't be kept."""
+
+    BINDINGS = [
+        Binding("escape", "skip", show=False),
+        Binding("down,tab", "app.focus_next", show=False),
+        Binding("up,shift+tab", "app.focus_previous", show=False),
+    ]
+
+    def __init__(
+        self, title: str, controls: list[tuple[str, TextField | Choice]],
+        check: Callable[[dict[str, str]], str | None] = lambda values: None,
+    ):
+        super().__init__()
+        self._title = title
+        self._controls = controls
+        self._check = check
+        self._problem = Label("", id="problem", markup=False)
+
+    def compose(self):
+        with Vertical(id="names"):
+            yield Label(self._title, markup=False)
+            for label, control in self._controls:
+                row = FieldRow(control.field_name, control)
+                row.set_label(label)
+                yield row
+            yield self._problem
+            with Horizontal():
+                yield Button("Add", id="add", variant="primary")
+                yield Button("Skip", id="skip")
+
+    def on_mount(self) -> None:
+        self.set_focus(self._controls[0][1])
+
+    def control(self, name: str):
+        return next(control for _, control in self._controls if control.field_name == name)
+
+    def values(self) -> dict[str, str]:
+        return {control.field_name: control_value(control).strip() for _, control in self._controls}
+
+    @on(Edited)
+    def _edited(self, event: Edited) -> None:
+        event.stop()   # not one of the form's fields
+
+    @on(Done)
+    def _go_on(self, event: Done) -> None:
+        event.stop()
+        controls = [control for _, control in self._controls]
+        here = next((i for i, control in enumerate(controls) if control is self.focused), len(controls) - 1)
+        if here + 1 < len(controls):
+            self.set_focus(controls[here + 1])
+        else:
+            self.accept()
+
+    def accept(self) -> None:
+        values = self.values()
+        problem = self._check(values)
+        if problem:
+            self._problem.update(f"{problem}, or Esc to skip.")
+            self._problem.display = True
+        else:
+            self.dismiss(values)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        event.stop()
+        self.accept() if event.button.id == "add" else self.action_skip()
+
+    def action_skip(self) -> None:
+        self.dismiss(None)

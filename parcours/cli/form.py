@@ -3,7 +3,7 @@
 the other commands down. The rules are the core's: this shows them."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from textual import on, work
@@ -14,16 +14,20 @@ from textual.screen import ModalScreen
 from textual.widgets import Collapsible, Footer, Label, Static
 from textual.widgets._collapsible import CollapsibleTitle
 
+from ..core.additions import (
+    Addition, NewName, addition_problem, asked_fields, first_values, new_name, used_additions,
+)
 from ..core.data import load_category_rows
 from ..core.dates import date_format_hint
 from ..core.draft import check_draft, duplicates
-from ..core.entries import InvalidKey
+from ..core.entries import InvalidKey, NameRefused
+from ..core.glossaries import Glossaries, load_glossaries
 from ..core.handlers.base import CategoryHandler
 from ..core.keys import GIVEN, KeySettings, key_after_edit, key_problem, propose_key
 from ..core.schema import CategorySchema, FieldSpec
 from ..core.suggest import KnownValues, filled_value, similar
 from .form_widgets import (
-    YES_NO, Ask, Choice, Done, Edited, FieldRow, LongText, TextField, ValuesField, control_value,
+    YES_NO, Ask, Choice, Done, Edited, FieldRow, LongText, NamePanel, TextField, ValuesField, control_value,
 )
 from .wizard import row_label
 
@@ -40,12 +44,14 @@ class FormContext:
     handler: CategoryHandler
     settings: KeySettings
     rows: list[dict]
+    glossaries: Glossaries
 
 
 @dataclass
 class FormResult:
     key: str | None  # None for a category without `key:`
     values: dict[str, str]
+    additions: list[Addition] = field(default_factory=list)   # the new names it brings
 
 
 class Body(VerticalScroll, can_focus=False, inherit_bindings=False):
@@ -85,11 +91,14 @@ class EntryForm(App[FormResult | None]):
     #help { height: auto; padding: 0 1; background: $primary 20%; display: none; }
     #status { height: auto; max-height: 3; padding: 0 1; background: $panel; color: $warning; }
     #status.error { color: $error; }
-    Ask { align: center middle; }
-    #ask { width: 64; max-width: 100%; height: auto; padding: 1 2; background: $panel; border: round $primary; }
+    Ask, NamePanel { align: center middle; }
+    #ask, #names { width: 64; max-width: 100%; height: auto; padding: 1 2; background: $panel; border: round $primary; }
     #ask Label { width: 1fr; height: auto; }
     #ask Horizontal { height: auto; margin-top: 1; }
-    #ask Button { margin-right: 2; }
+    #names > Label { width: 1fr; height: auto; margin-bottom: 1; }
+    #names > Horizontal { height: auto; }
+    #names > #problem { color: $error; display: none; }
+    #ask Button, #names Button { margin-right: 2; }
     """
     BINDINGS = [
         Binding("down", "move(1)", "Fields", key_display="↑↓"),
@@ -99,6 +108,7 @@ class EntryForm(App[FormResult | None]):
         Binding("pageup", "page(-1)", show=False),
         Binding("pagedown", "page(1)", show=False),
         Binding("f2", "help", "Help"),
+        Binding("f3", "names", "Names"),
         Binding("ctrl+s", "save", "Save", priority=True),
         Binding("escape", "cancel", "Cancel"),
         Binding("ctrl+q", "cancel", show=False, priority=True),
@@ -121,6 +131,9 @@ class EntryForm(App[FormResult | None]):
         self._by_hand: set[str] = set()     # `fill_from` fields the user took over
         self._known = KnownValues(context.data_dir, context.schemas)
         self._similar: dict[tuple[str, str], str] = {}
+        self._additions: dict[NewName, Addition] = {}   # what was said about new names
+        self._skipped: set[NewName] = set()             # those not to ask about again
+        self._asking = False
         self._matches = []                  # entries this one may repeat
         self._confirmed: set[str | None] = set()   # those the user said are different
         self._timer = None
@@ -294,7 +307,7 @@ class EntryForm(App[FormResult | None]):
 
     def _field_of(self, widget) -> str | None:
         while widget is not None:
-            if isinstance(widget, FieldRow):
+            if isinstance(widget, FieldRow) and self._rows.get(widget.field_name) is widget:
                 return widget.field_name
             widget = widget.parent
         return None
@@ -341,8 +354,85 @@ class EntryForm(App[FormResult | None]):
     def _settled(self, after: Callable[[], None]) -> bool:
         """False if the field holds a name that must be asked about before
         leaving it; `after` runs once it is."""
-        control = self.control(self.current) if self.current else None
-        return not isinstance(control, ValuesField) or not control.pending or control.settle(after)
+        name = self.current
+        if name is None or name == "id":
+            return True
+        control = self.control(name)
+        if isinstance(control, ValuesField):
+            return not control.pending or control.settle(after)
+        if self._needs_translation(name):
+            self._ask_names(name, after)
+            return False
+        return True
+
+    # --- New names and words --------------------------------------------------
+
+    def _new_name(self, name: str) -> NewName | None:
+        """What `F3` could say about a field's value."""
+        if name == "id":
+            return None
+        return new_name(self.context.glossaries, self.context.schema, name, control_value(self.control(name)))
+
+    def _was_there(self, name: str) -> bool:
+        """Whether the edited entry already had this value."""
+        return self._original is not None and control_value(self.control(name)) == (self._original.get(name) or "")
+
+    def _needs_translation(self, name: str) -> bool:
+        """Whether a field holds a new word still to ask about."""
+        new = self._new_name(name)
+        return (
+            new is not None and new.category is None and not self._was_there(name)
+            and new not in self._additions and new not in self._skipped
+        )
+
+    def _names_note(self, name: str) -> str:
+        new = self._new_name(name)
+        if new is None:
+            return ""
+        added = new in self._additions
+        if new.category is None:
+            return "With its translation. F3 changes it" if added else "No translation. F3 adds it" if new in self._skipped else ""
+        if added:
+            return f"New {new.glossary}, with its names. F3 changes them"
+        used = {value.casefold() for value in self._known.values(self.context.schema, name)}
+        return "" if new.value.casefold() in used or self._was_there(name) else f"New {new.glossary}. F3 adds its names"
+
+    def action_names(self) -> None:
+        name = self.current
+        if name is not None and not self._busy() and self._new_name(name) is not None:
+            self._ask_names(name)
+
+    def _ask_names(self, name: str, after: Callable[[], None] = lambda: None) -> None:
+        if not self._asking:   # a second key press before the panel is there
+            self._asking = True
+            self._open_panel(name, after)
+
+    @work
+    async def _open_panel(self, name: str, after: Callable[[], None]) -> None:
+        try:
+            await self._ask_about(name)
+        finally:
+            self._asking = False
+        after()
+
+    async def _ask_about(self, name: str) -> None:
+        """Opens the panel about a field's new name, as it was last left."""
+        c, new = self.context, self._new_name(name)
+        if new is None:
+            return
+        values = self._additions[new].values if new in self._additions else first_values(new, c.schemas)
+        controls = [
+            (label, Choice(spec.name, [(v, v) for v in map(str, c.vocab.get(spec.vocab, []))], values[spec.name])
+             if spec.vocab else TextField(spec.name, values[spec.name]))
+            for label, spec in asked_fields(new, c.schemas)
+        ]
+        panel = NamePanel(f"New {new.glossary}: {new.value}", controls, lambda values: addition_problem(new, values))
+        answer = await self.push_screen_wait(panel)
+        if answer is not None:
+            self._additions[new] = Addition(new, answer)
+        else:
+            self._skipped.add(new)
+        self._refresh()
 
     def action_page(self, step: int) -> None:
         self._body.scroll_page_down() if step > 0 else self._body.scroll_page_up()
@@ -420,6 +510,8 @@ class EntryForm(App[FormResult | None]):
         if elsewhere and isinstance(control, ValuesField) and control.pending:
             if not control.settle(lambda: self.screen.set_focus(target)) and not control.problem:
                 self.screen.set_focus(control.focus_target)
+        elif elsewhere and self._needs_translation(name):
+            self._ask_names(name)
         self._refresh()
 
     def _leave_key(self) -> None:
@@ -502,6 +594,12 @@ class EntryForm(App[FormResult | None]):
         found = [text for text in found if text]
         return f"New name. Similar: {'; '.join(found)}" if found else ""
 
+    def _value_note(self, name: str) -> str:
+        similar_to, names = self._similar_note(name), self._names_note(name)
+        if similar_to and names:
+            return f"{similar_to}. {names.replace('. ', '? ', 1)}"   # a mistake, or really new?
+        return similar_to or names
+
     def _order_languages(self) -> None:
         """The chosen language goes first in every pair, the schema's
         order when none is chosen."""
@@ -530,7 +628,7 @@ class EntryForm(App[FormResult | None]):
             if spec.name in self._flagged:
                 error = error or check.invalid.get(spec.name) or check.missing.get(spec.name) or ""
                 note = check.warnings.get(spec.name) or ""
-            row.set_note(error or note or self._similar_note(spec.name), error=bool(error))
+            row.set_note(error or note or self._value_note(spec.name), error=bool(error))
         if self.context.schema.key is not None:
             self._refresh_key()
         self._entry_warning = check.warnings.get("") or ""
@@ -553,7 +651,9 @@ class EntryForm(App[FormResult | None]):
         return isinstance(self.screen, ModalScreen)
 
     def action_save(self) -> None:
-        if not self._busy():
+        if isinstance(self.screen, NamePanel):
+            self.screen.accept()
+        elif not self._busy():
             self._save_entry()
 
     @work(exclusive=True)
@@ -582,11 +682,18 @@ class EntryForm(App[FormResult | None]):
             if await self.push_screen_wait(Ask(text, [("back", "Go back"), ("save", "Save incomplete")])) == "back":
                 self._go_to_first(check.missing)
                 return
+        for spec in self._fields:
+            if self.row(spec.name).display and self._needs_translation(spec.name):
+                await self._ask_about(spec.name)
         if not await self._not_a_duplicate():
             return
-        result = FormResult(await self._final_key() if has_key else None, self.values())
+        key, values = await self._final_key() if has_key else None, self.values()
+        result = FormResult(key, values, used_additions(self.context.schema, values, self._additions.values()))
         try:
             self._save_problem = (self._save(result) if self._save else None) or ""
+        except NameRefused as exc:
+            self._save_problem = f"{exc} Save again to use it as it is."
+            self._read_names_again()
         except InvalidKey as exc:
             # Taken by another program since the form opened: look again at
             # what is there, which may also be the same entry.
@@ -600,6 +707,14 @@ class EntryForm(App[FormResult | None]):
             self._refresh()
         else:
             self.exit(result)
+
+    def _read_names_again(self) -> None:
+        """Drops what was said about names that got a row since."""
+        c = self.context
+        c.glossaries = load_glossaries(c.data_dir, c.schemas, required=False)
+        self._additions = {
+            name: added for name, added in self._additions.items() if not c.glossaries.is_known(name.glossary, name.value)
+        }
 
     async def _not_a_duplicate(self) -> bool:
         """Asks once about entries this one seems to repeat."""
@@ -631,7 +746,7 @@ class EntryForm(App[FormResult | None]):
     def _changed(self) -> bool:
         pending = any(control.pending for control in self._lists())
         key_changed = self.context.schema.key is not None and self._key_typed and self.control("id").value != self._first_key
-        return pending or key_changed or any(control_value(self.control(name)) != value for name, value in self._start.items())
+        return pending or key_changed or bool(self._additions) or any(control_value(self.control(name)) != value for name, value in self._start.items())
 
     @work(exclusive=True)
     async def action_cancel(self) -> None:

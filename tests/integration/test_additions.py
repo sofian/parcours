@@ -122,6 +122,12 @@ def test_a_name_no_longer_used_is_dropped(repo):
     assert len(_lines(repo, "labs")) == 2 and len(_lines(repo, "translations")) == 3
 
 
+def test_one_name_in_two_spellings_gets_one_row(repo):
+    other = Addition(NewName("organization", "exl", "labs"), {"name_en": "Example", "name_fr": ""})
+    add_entry(repo, _schema(repo), {**ENTRY, "partner": "exl"}, key="s2", additions=[ORGANIZATION, other])
+    assert _lines(repo, "labs")[2:] == ["exl,Example,,"]
+
+
 def test_a_row_can_name_another_row_of_its_own_category(repo):
     add_entry(repo, _schema(repo, "labs"), {"name_en": "Sub", "name_fr": "", "parent": "EXL"}, key="SUB", additions=[ORGANIZATION])
     assert [line.split(",")[0] for line in _lines(repo, "labs")] == ["id", "OLD", "SUB", "EXL"]
