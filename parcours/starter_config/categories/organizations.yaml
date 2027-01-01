@@ -1,11 +1,16 @@
 name: organizations
 handler: generic
 key: given                         # typed on `add`, never generated or renamed
+provides: {glossary: organization, name: name}   # other categories show its name_en / name_fr
 fields:
   - {name: id, generated: true,
-     help: "The short value other categories use, e.g. SSHRC. Its full names go in translations.csv, under the same value."}
+     help: "The short value other categories use, e.g. SSHRC."}
   - {name: weight, type: int, collapsed: true,
      help: "Optional number: higher ones appear earlier on a CV, before the order by date."}
+  - {name: name_en,
+     help: "Its full name in English. Fill in one language only if the name is the same in both."}
+  - {name: name_fr,
+     help: "Its full name in French. Fill in one language only if the name is the same in both."}
   - {name: type, vocab: organization_type,
      help: "What kind of organization it is. Other categories read it, e.g. to sort grants by type of funder."}
   - {name: city, glossary: city, collapsed: true,
@@ -16,4 +21,4 @@ fields:
      help: "Its web site."}
   - {name: comment, type: text, collapsed: true,
      help: "Notes to yourself. Never on a CV by default, and skipped by `--search`."}
-list_fields: [type, city, country]
+list_fields: [name, type, city, country]

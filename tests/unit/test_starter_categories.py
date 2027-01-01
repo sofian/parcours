@@ -3,7 +3,7 @@ from pathlib import Path
 import yaml
 
 from parcours.core.keys import KeySettings, key_config_errors
-from parcours.core.schema import load_category_schema
+from parcours.core.schema import Provides, load_category_schema
 from parcours.core.translations import load_translations
 from parcours.core.vocab import load_vocab
 
@@ -284,11 +284,11 @@ def test_every_starter_category_declares_valid_list_fields():
 
 def test_organizations_are_keyed_and_typed():
     schema = load_category_schema(_CATEGORIES_DIR / "organizations.yaml")
-    assert schema.field_names() == ["id", "weight", "type", "city", "country", "url", "comment"]
+    assert schema.field_names() == ["id", "weight", "name_en", "name_fr", "type", "city", "country", "url", "comment"]
     assert schema.key == "given"
     assert schema.get_field("type").vocab == "organization_type"
     assert schema.get_field("city").glossary == "city" and schema.get_field("country").glossary == "country"
-    assert schema.list_fields == ["type", "city", "country"]
+    assert schema.list_fields == ["name", "type", "city", "country"]
     vocab = load_vocab(_STARTER_DIR / "vocab.yaml")
     assert vocab["organization_type"] == [
         "university", "research-council", "arts-council", "government",
@@ -384,3 +384,9 @@ def test_presentations_name_their_moderators():
     names = schema.field_names()
     assert names.index("moderators") + 1 == names.index("co_presenters")
     assert schema.get_field("moderators").type == "person_list" and not schema.get_field("moderators").required
+
+
+def test_organizations_provide_their_own_names():
+    schema = load_category_schema(_CATEGORIES_DIR / "organizations.yaml")
+    assert schema.provides == Provides(glossary="organization", name="name")
+    assert schema.field_names()[:4] == ["id", "weight", "name_en", "name_fr"]

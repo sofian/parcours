@@ -1,6 +1,6 @@
 import pytest
 
-from parcours.core.schema import CategorySchema, FieldSpec, Lookup, SchemaError, load_category_schema, load_all_schemas
+from parcours.core.schema import CategorySchema, FieldSpec, Lookup, Provides, SchemaError, load_category_schema, load_all_schemas
 
 
 def _write(path, text):
@@ -308,3 +308,48 @@ def test_source_fields_are_the_field_or_its_bilingual_pair(tmp_path):
 ])
 def test_labels(name, label):
     assert CategorySchema(name="talks").label(name) == label
+
+
+_PROVIDES = """
+name: {name}
+fields:
+  - {{name: id, generated: true}}
+  - {{name: name_en}}
+  - {{name: name_fr}}
+provides: {provides}
+"""
+
+
+def _providing(tmp_path, provides, name="labs"):
+    path = tmp_path / f"{name}.yaml"
+    path.write_text(_PROVIDES.format(name=name, provides=provides), encoding="utf-8")
+    return path
+
+
+def test_provides_names_a_glossary_and_a_bilingual_field(tmp_path):
+    schema = load_category_schema(_providing(tmp_path, "{glossary: lab, name: name}"))
+    assert schema.provides == Provides(glossary="lab", name="name")
+
+
+def test_a_schema_provides_nothing_by_default(tmp_path):
+    path = tmp_path / "labs.yaml"
+    path.write_text("name: labs\nfields:\n  - {name: id, generated: true}\n", encoding="utf-8")
+    assert load_category_schema(path).provides is None
+
+
+@pytest.mark.parametrize("provides, message", [
+    ("{glossary: lab}", "needs name"),
+    ("{name: name}", "needs glossary"),
+    ("lab", "needs glossary, name"),
+    ("{glossary: lab, name: title}", "title_en"),
+])
+def test_an_unusable_provides_is_refused(tmp_path, provides, message):
+    with pytest.raises(SchemaError, match=message):
+        load_category_schema(_providing(tmp_path, provides))
+
+
+def test_two_categories_cannot_provide_the_same_glossary(tmp_path):
+    _providing(tmp_path, "{glossary: lab, name: name}", "labs")
+    _providing(tmp_path, "{glossary: Lab, name: name}", "studios")
+    with pytest.raises(SchemaError, match="labs and studios both provide"):
+        load_all_schemas(tmp_path)
