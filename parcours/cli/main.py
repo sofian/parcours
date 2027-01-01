@@ -28,6 +28,7 @@ from ..core.data import (
     query_category_rows,
     run_select_query,
 )
+from ..core.additions import Addition
 from ..core.describe import category_summaries, close_matches, describe_category
 from ..core.entries import (
     AmbiguousKey,
@@ -38,6 +39,7 @@ from ..core.entries import (
     add_entry,
     check_exists_once,
     delete_entry,
+    dirty_files,
     edit_entry,
     fill_missing_ids,
     is_file_dirty,
@@ -45,6 +47,7 @@ from ..core.entries import (
     outdated_keys,
     rename_entries,
 )
+from ..core.glossaries import load_glossaries
 from ..core.handlers import load_handler
 from ..core.handlers.base import CategoryHandler, HandlerContext
 from ..core.handlers.publications import PublicationsHandler
@@ -81,6 +84,7 @@ from ..core.stats import (
     has_end_date, number, overlaps_window, resolve_statistics, row_interval, row_year, summarize,
     values_by_group, year_span, yearly_totals,
 )
+from ..core.suggest import KnownValues
 from ..core.sync import (
     SYNC_FILENAME, Remote, SyncConfigError, SyncError, add_remote, add_remote_to_config, current_branch,
     git_remote_url, load_remotes, push, select_remotes, set_remote_url,
@@ -114,6 +118,7 @@ from .discovery import (
     SUPPORTED_SHELLS,
 )
 from .wizard import (
+    ask_additions,
     ask_field_by_name,
     ask_group_fields,
     ask_key_after_edit,
@@ -1404,10 +1409,10 @@ def _check_unchanged(data_dir: Path, schema: CategorySchema, row: dict) -> None:
 def _fill_form_or_exit(
     data_dir: Path, schema: CategorySchema, vocab: dict, handler: CategoryHandler, settings: KeySettings,
     rows: list[dict], flags: dict[str, str], original: dict | None, write: Callable,
-) -> tuple[dict, bool]:
+) -> tuple[dict, list[str], list[Addition]]:
     """Opens the form; `write(result)` saves the entry while it is still
     open, so that what was typed survives a refusal. Returns the row
-    written, and whether its file had other pending changes."""
+    written, the files that had other pending changes, and the new names."""
     from .form import EntryForm, FormContext   # Textual is slow to load: only when a form opens
 
     undefined = [spec for spec in schema.fields if spec.vocab and not vocab.get(spec.vocab)]
@@ -1416,12 +1421,11 @@ def _fill_form_or_exit(
     if undefined:
         raise typer.Exit(code=2)
 
-    filename = category_csv_path(data_dir, schema.name).relative_to(data_dir).as_posix()
     done = {}
 
     def save(result) -> str | None:
         try:
-            done["dirty"] = is_file_dirty(data_dir, filename)
+            done["dirty"] = dirty_files(data_dir, schema, result.values, result.additions)
             done["row"] = write(result)
         except CommitFailed as exc:
             done["commit_failed"] = exc
@@ -1429,7 +1433,9 @@ def _fill_form_or_exit(
             return str(exc)
         return None
 
-    context = FormContext(data_dir, schema, _load_schemas_or_exit(data_dir), vocab, handler, settings, rows)
+    schemas = _load_schemas_or_exit(data_dir)
+    glossaries = load_glossaries(data_dir, schemas, required=False)
+    context = FormContext(data_dir, schema, schemas, vocab, handler, settings, rows, glossaries)
     form = EntryForm(context, {**(original or {}), **flags}, original, save)
     result = form.run()
     if form.return_code:   # it crashed, and said so
@@ -1440,18 +1446,27 @@ def _fill_form_or_exit(
     if result is None:
         typer.echo("Cancelled, nothing written.")
         raise typer.Exit(code=0)
-    return done["row"], done["dirty"]
+    return done["row"], done["dirty"], result.additions
 
 
-def _echo_written(verb: str, data_dir: Path, category: str, row_id: str, was_dirty: bool) -> None:
-    filename = category_csv_path(data_dir, category).relative_to(data_dir).as_posix()
-    if was_dirty:
-        typer.echo(
-            f"{verb} {category} entry {row_id} (not committed — {filename} has other "
-            "pending changes; run 'parco commit' when ready)."
+def _ask_additions(
+    data_dir: Path, schema: CategorySchema, vocab: dict, values: dict, original: dict | None = None,
+) -> list[Addition]:
+    schemas = _load_schemas_or_exit(data_dir)
+    glossaries = load_glossaries(data_dir, schemas, required=False)
+    return ask_additions(schema, schemas, vocab, glossaries, KnownValues(data_dir, schemas), values, original)
+
+
+def _echo_written(verb: str, category: str, row_id: str, dirty: list[str], additions: list[Addition]) -> None:
+    done = f"{verb} {category} entry {row_id}"
+    if additions:
+        done += ", with " + " and ".join(f"{added.name.glossary} {added.name.value}" for added in additions)
+    if dirty:
+        done += (
+            f" (not committed — {' and '.join(dirty)} {'has' if len(dirty) == 1 else 'have'} other "
+            "pending changes; run 'parco commit' when ready)"
         )
-    else:
-        typer.echo(f"{verb} {category} entry {row_id}.")
+    typer.echo(f"{done}.")
 
 
 @app.command(cls=CategoryHelpCommand, no_args_is_help=True, context_settings={"ignore_unknown_options": True, "allow_extra_args": True})
@@ -1471,11 +1486,13 @@ def add(
     existing_rows = load_category_rows(data_dir, category)
 
     if not plain and _on_a_terminal():
-        row, was_dirty = _fill_form_or_exit(
+        row, dirty, additions = _fill_form_or_exit(
             data_dir, schema, vocab, handler, settings, existing_rows, prefill, None,
-            lambda result: add_entry(data_dir, schema, result.values, key=result.key),
+            lambda result: add_entry(
+                data_dir, schema, result.values, key=result.key, additions=result.additions,
+            ),
         )
-        _echo_written("Added", data_dir, category, row["id"], was_dirty)
+        _echo_written("Added", category, row["id"], dirty, additions)
         return
 
     taken = [row.get("id") for row in existing_rows]
@@ -1484,18 +1501,18 @@ def add(
     values = collect_field_values(schema, vocab, prefill=prefill)
     if key is None and schema.key is not None:
         key = ask_new_key(schema, settings, values, taken, typed_key)
+    additions = _ask_additions(data_dir, schema, vocab, values)
     if not confirm_and_check_duplicates(handler, values, existing_rows, key=key):
         typer.echo("Aborted, nothing written.")
         raise typer.Exit(code=0)
 
-    filename = category_csv_path(data_dir, category).relative_to(data_dir).as_posix()
-    was_dirty_before = is_file_dirty(data_dir, filename)
+    dirty = dirty_files(data_dir, schema, values, additions)
     try:
-        row = add_entry(data_dir, schema, values, key=key)
+        row = add_entry(data_dir, schema, values, key=key, additions=additions)
     except CommitFailed as exc:
         typer.echo(f"Row written, but the commit failed: {exc}")
         raise typer.Exit(code=1)
-    _echo_written("Added", data_dir, category, row["id"], was_dirty_before)
+    _echo_written("Added", category, row["id"], dirty, additions)
 
 
 @app.command(cls=CategoryHelpCommand, no_args_is_help=True, context_settings={"ignore_unknown_options": True, "allow_extra_args": True})
@@ -1529,12 +1546,14 @@ def edit(
     if not plain and _on_a_terminal():
         def write(result):
             _check_unchanged(data_dir, schema, row)
-            return edit_entry(data_dir, schema, row["id"], result.values, new_id=result.key)
+            return edit_entry(
+                data_dir, schema, row["id"], result.values, new_id=result.key, additions=result.additions,
+            )
 
-        updated, was_dirty = _fill_form_or_exit(
+        updated, dirty, additions = _fill_form_or_exit(
             data_dir, schema, vocab, handler, settings, existing_rows, prefill_flags, row, write,
         )
-        _echo_written("Edited", data_dir, category, updated["id"], was_dirty)
+        _echo_written("Edited", category, updated["id"], dirty, additions)
         if row["id"] and updated["id"] != row["id"]:
             _warn_references(data_dir, category, {row["id"]: updated["id"]})
         return
@@ -1545,18 +1564,18 @@ def edit(
     values = collect_field_values(schema, vocab, prefill={**row, **prefill_flags})
     if key is None and schema.key is not None:
         key = ask_key_after_edit(schema, settings, row, values, taken, typed_key)
+    additions = _ask_additions(data_dir, schema, vocab, values, original=row)
     if not confirm_and_check_duplicates(handler, values, existing_rows, self_id=row["id"], key=key):
         typer.echo("Aborted, nothing written.")
         raise typer.Exit(code=0)
 
-    filename = category_csv_path(data_dir, category).relative_to(data_dir).as_posix()
-    was_dirty_before = is_file_dirty(data_dir, filename)
+    dirty = dirty_files(data_dir, schema, values, additions)
     try:
-        updated = edit_entry(data_dir, schema, row["id"], values, new_id=key)
+        updated = edit_entry(data_dir, schema, row["id"], values, new_id=key, additions=additions)
     except CommitFailed as exc:
         typer.echo(f"Row written, but the commit failed: {exc}")
         raise typer.Exit(code=1)
-    _echo_written("Edited", data_dir, category, updated["id"], was_dirty_before)
+    _echo_written("Edited", category, updated["id"], dirty, additions)
     if row["id"] and updated["id"] != row["id"]:
         _warn_references(data_dir, category, {row["id"]: updated["id"]})
 

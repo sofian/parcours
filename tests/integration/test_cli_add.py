@@ -1,8 +1,9 @@
+import pytest
 from typer.testing import CliRunner
 
 from parcours.cli.main import app
 
-from key_fixtures import ids_of, key_repo, last_message, rows_of
+from key_fixtures import git, ids_of, key_repo, last_message, rows_of
 
 runner = CliRunner()
 
@@ -203,3 +204,81 @@ def test_schema_tells_where_the_key_comes_from(tmp_path, monkeypatch):
     assert "Key: given (typed by hand)" in press
     assert "generated" not in next(line for line in press.splitlines() if line.startswith("id "))
     assert "Key:" not in runner.invoke(app, ["schema", "tools"]).stdout
+
+
+# --- New names, asked with --plain -------------------------------------------
+
+@pytest.fixture
+def names_repo(tmp_path, monkeypatch):
+    (tmp_path / "categories").mkdir()
+    (tmp_path / "entries").mkdir()
+    for path, text in {
+        "parco.yaml": "{}\n", "vocab.yaml": "lab_type: [university, gallery]\n",
+        "categories/shows.yaml": "name: shows\nkey: given\nfields: [{name: id, generated: true}, "
+                                 "{name: venue, glossary: organization}, {name: role, glossary: role}]\n",
+        "categories/labs.yaml": "name: labs\nkey: given\nprovides: {glossary: organization, name: name}\n"
+                                "fields: [{name: id, generated: true}, {name: name_en}, {name: name_fr}, {name: type, vocab: lab_type}]\n",
+        "entries/shows.csv": "id,venue,role\ns1,Galerie Exemple,Curator\n",
+        "entries/labs.csv": "id,name_en,name_fr,type\nEXL,Example Lab,Labo Exemple,university\n",
+        "entries/translations.csv": "id,category,en,fr\nCurator,role,Curator,Commissaire\n",
+    }.items():
+        (tmp_path / path).write_text(text, encoding="utf-8")
+    git(tmp_path, "init")
+    git(tmp_path, "config", "user.email", "ada@example.com")
+    git(tmp_path, "config", "user.name", "Ada Exemple")
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "commit", "-m", "Start")
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+def _last(repo, name):
+    return (repo / "entries" / f"{name}.csv").read_text(encoding="utf-8").splitlines()[-1]
+
+
+def test_plain_add_asks_about_new_names_and_words(names_repo):
+    answers = "s2\nNEW\nJuror\n" "y\nNew Lab\nNouveau labo\n2\n" "y\n\nMembre du jury\n" "y\n"
+    result = runner.invoke(app, ["add", "shows", "--plain"], input=answers)
+    assert result.exit_code == 0, result.stdout
+    assert "'NEW' is a new organization. Add its names?" in result.stdout
+    assert "'Juror' has no translation. Add it?" in result.stdout
+    assert "Added shows entry s2, with organization NEW and role Juror." in result.stdout
+    assert _last(names_repo, "shows") == "s2,NEW,Juror"
+    assert _last(names_repo, "labs") == "NEW,New Lab,Nouveau labo,gallery"
+    assert _last(names_repo, "translations") == "Juror,role,Juror,Membre du jury"
+    assert git(names_repo, "log", "--format=%s").splitlines() == ["Added shows entry s2", "Start"]
+
+
+def test_plain_add_can_skip_both(names_repo):
+    result = runner.invoke(app, ["add", "shows", "--plain"], input="s2\nNEW\nJuror\n\n\ny\n")
+    assert result.exit_code == 0, result.stdout
+    assert "Added shows entry s2." in result.stdout
+    assert _last(names_repo, "labs").startswith("EXL") and _last(names_repo, "translations").startswith("Curator")
+
+
+def test_plain_add_asks_nothing_about_known_or_used_names(names_repo):
+    result = runner.invoke(app, ["add", "shows", "--plain"], input="s2\nGalerie Exemple\ncurator\ny\n")
+    assert result.exit_code == 0, result.stdout
+    assert "Add it" not in result.stdout
+
+
+def test_plain_add_refused_at_the_end_writes_nothing(names_repo):
+    result = runner.invoke(app, ["add", "shows", "--plain"], input="s2\nNEW\n\ny\nNew Lab\n\n0\nn\n")
+    assert "Aborted, nothing written." in result.stdout
+    assert git(names_repo, "status", "--porcelain") == ""
+
+
+def test_plain_add_names_the_files_with_pending_changes(names_repo):
+    with open(names_repo / "entries" / "labs.csv", "a", encoding="utf-8") as fh:
+        fh.write("HAND,By hand,,\n")
+    result = runner.invoke(app, ["add", "shows", "--plain"], input="s2\nNEW\n\ny\nNew Lab\n\n0\ny\n")
+    assert "not committed — entries/labs.csv has other pending changes" in result.stdout.replace("\n", " ")
+
+
+def test_plain_edit_asks_only_about_a_changed_value(names_repo):
+    (names_repo / "entries" / "translations.csv").write_text("id,category,en,fr\n", encoding="utf-8")
+    result = runner.invoke(app, ["edit", "shows", "--search", "Galerie", "--plain"], input="1\n\nNEW\n\ny\nNew Lab\n\n0\ny\n")
+    assert result.exit_code == 0, result.stdout
+    assert "has no translation" not in result.stdout
+    assert "Edited shows entry s1, with organization NEW." in result.stdout
+    assert _last(names_repo, "labs") == "NEW,New Lab,,"
